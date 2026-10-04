@@ -45,13 +45,15 @@ class Optimizer:
     """
 
     def __init__(self,source,output,*,godot='godot',assets_dir=None,max_zoom=3.0,
-                 export_packs=False,validation_scripts=()):
+                 export_packs=False,validation_scripts=(),debug_snapshots=True):
         self.source=Path(source).resolve(); self.output=Path(output).resolve()
         self.project=self.output/'project'
         self.namespace_dir=self.project/ROOT_NAMESPACE.removeprefix('res://')
         self.maps_dir=self.namespace_dir/'maps'
         self.records={};self.steps=[];self.compiled={};self.changes=[]
         self.timings=[]
+        self.debug_snapshots=debug_snapshots
+        self._imported_assets=None;self._imported_project=None;self._dirty_pixels=set()
         self.assets_dir=Path(assets_dir).resolve() if assets_dir else None
         self.max_zoom=max_zoom;self.export_packs=export_packs
         self.validation_scripts=tuple(Path(path) for path in validation_scripts)
@@ -89,21 +91,68 @@ class Optimizer:
             if result.returncode or 'SCRIPT ERROR:' in text or '\nERROR:' in text:
                 raise RuntimeError(f'Godot {stage} failed; see {log}')
 
-    def import_assets(self,stage):
+    def asset_state(self):
+        """Fingerprint live texture sources and their import settings locally."""
+        state={}
+        for path in self.records:
+            source=self.disk_path(path)
+            sidecar=source.with_name(source.name+'.import')
+            state[path]=(hashlib.sha256(source.read_bytes()).digest(),
+                         sidecar.read_bytes() if sidecar.exists() else None)
+        return state
+
+    def project_state(self):
+        """Include scene, runtime, and alias edits in the final import barrier."""
+        return {path.relative_to(self.project).as_posix():hashlib.sha256(path.read_bytes()).digest()
+                for root in (self.namespace_dir,self.project/'tools')
+                for path in sorted(root.rglob('*')) if path.is_file()}
+
+    def import_assets(self,stage,*,force=False):
+        state=self.asset_state()
+        changed={path for path,value in state.items()
+                 if self._imported_assets is None or self._imported_assets.get(path)!=value}
+        self._dirty_pixels.intersection_update(self.records)
+        self._dirty_pixels.update(changed)
+        if not force and self._imported_assets is not None and not changed:return
         self.run_godot(stage+'-import','--editor','--import','--quit')
+        self._imported_assets=self.asset_state()
+        self._imported_project=self.project_state()
+
+    def flush_imports(self,stage):
+        if self._imported_project!=self.project_state():self.import_assets(stage,force=True)
 
     def image_job(self,stage,job):
+        if not job['assets']:return
         path=self.output/f'{stage}-job.json';path.write_text(compact(job))
         with self.timing(stage,'images',operation=job.get('mode','dump'),assets=len(job['assets'])):
             self.run_godot(stage,'--script','res://tools/map_asset_images.gd','--',str(path))
 
-    def dump_images(self,stage):
+    def dump_images(self,stage,paths=None):
+        self._dump_images(stage,paths)
+
+    def _dump_images(self,stage,paths=None,*,coverage=False,metrics=False):
         directory=self.output/'pixels'/stage;directory.mkdir(parents=True,exist_ok=True);jobs=[]
+        eligible={path for path,record in self.records.items() if coverage or not record.get('coverage')}
+        missing={path for path in eligible
+                 if not self.records[path].get('pixels') or not Path(self.records[path]['pixels']).exists()
+                 or (metrics and 'gpu_bytes' not in self.records[path])}
+        selected=(self._dirty_pixels|missing if paths is None else set(paths))&eligible
         for path,record in self.records.items():
-            if record.get('coverage'):continue
+            if path not in selected:continue
             out=directory/(digest(path.encode())+'.png');record['pixels']=out
             jobs.append({'path':path,'output':str(out)})
-        self.image_job(stage,{'assets':jobs})
+        job={'assets':jobs}
+        metrics_path=self.output/(stage+'-metrics.json')
+        if metrics:job['metrics_output']=str(metrics_path)
+        self.image_job(stage,job)
+        if metrics and jobs:
+            for path,data in json.loads(metrics_path.read_text()).items():self.records[path]['gpu_bytes']=data['bytes']
+        self._dirty_pixels.difference_update(selected)
+        if self.debug_snapshots:
+            for path in eligible:
+                record=self.records[path];out=directory/(digest(path.encode())+'.png')
+                if Path(record['pixels'])!=out:shutil.copyfile(record['pixels'],out)
+                record['pixels']=out
 
     def scene_paths(self):return sorted(self.maps_dir.glob('*/map.tscn'))
     def disk_path(self,path):return self.project/path.removeprefix('res://')
@@ -187,6 +236,7 @@ class Optimizer:
         scenes=sum(p.stat().st_size for p in self.scene_paths())
         pack_bytes=0
         if self.export_packs:
+            self.flush_imports(name)
             pack=self.output/(name+'.pck');self.run_godot(name+'-export','--export-pack',EXPORT_PRESET,str(pack));pack_bytes=pack.stat().st_size
         row={'step':name,'changed_assets':changed,'asset_source_bytes':raw,'authoring_json_bytes':metadata,'scene_source_bytes':scenes,'imported_texture_bytes':imported,'estimated_image_bytes':memory,'pck_bytes':pack_bytes}
         self.steps.append(row);(self.output/'report.json').write_text(json.dumps({'steps':self.steps,'changes':self.changes},indent=2))
@@ -390,6 +440,7 @@ class Optimizer:
     def build(self):
         for action in (self.prepare,self.prune,self.share,self.geometry,self.resolution,self.crop,self.coverage,self.palettes,self.formats,self.runtime_metadata):
             with self.timing(action.__name__,'pass'):action()
+        self.flush_imports('final')
         self.validate()
         return self.steps
 
@@ -413,8 +464,8 @@ class Optimizer:
 
 
 def run(source,output,*,godot='godot',assets_dir=None,max_zoom=3.0,export_packs=False,
-        validation_scripts=()):
+        validation_scripts=(),debug_snapshots=True):
     """Run the size pass chain over a generated map tree and return its measurements."""
     return Optimizer(source,output,godot=godot,assets_dir=assets_dir,max_zoom=max_zoom,
                      export_packs=export_packs,
-                     validation_scripts=validation_scripts).build()
+                     validation_scripts=validation_scripts,debug_snapshots=debug_snapshots).build()

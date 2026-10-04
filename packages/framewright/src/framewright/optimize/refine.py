@@ -76,14 +76,8 @@ class Refiner(Optimizer):
                         self.records[path]['filtered']=True
         self.import_assets('00-optimized-baseline');self.dump_images('00-pixels');self.measure('00-optimized-baseline',0)
 
-    def dump_images(self,stage):
-        directory=self.output/'pixels'/stage;directory.mkdir(parents=True,exist_ok=True);jobs=[]
-        for path,record in self.records.items():
-            out=directory/(digest(path.encode())+'.png');record['pixels']=out
-            jobs.append({'path':path,'output':str(out)})
-        metrics=self.output/(stage+'-metrics.json')
-        self.image_job(stage,{'assets':jobs,'metrics_output':str(metrics)})
-        for path,data in json.loads(metrics.read_text()).items():self.records[path]['gpu_bytes']=data['bytes']
+    def dump_images(self,stage,paths=None):
+        self._dump_images(stage,paths,coverage=True,metrics=True)
 
     def measure(self,name,changed):
         super().measure(name,changed)
@@ -132,7 +126,8 @@ class Refiner(Optimizer):
         # Refresh the namespaced runtime layer so the refined workspace matches
         # the delivered one. The playground preview script is not needed here.
         for relative,payload in runtime_files().items():
-            target=self.namespace_dir/relative;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(payload)
+            target=self.namespace_dir/relative;target.parent.mkdir(parents=True,exist_ok=True)
+            if not target.exists() or target.read_bytes()!=payload:target.write_bytes(payload)
         self.import_assets('01-materials');self.measure('01-materials',0)
 
     def resolution(self):
@@ -263,7 +258,9 @@ class Refiner(Optimizer):
             if not target:continue
             candidates[path]={'import':text,'pixels':record['pixels'],'bytes':(self.project/target[1]).stat().st_size,'gpu_bytes':record['gpu_bytes']}
             imp.write_text(re.sub(r'compress/mode=\d+','compress/mode=2',text))
-        self.import_assets('04-gpu-trial');self.dump_images('04-trial-pixels');accepted=0
+        if candidates:
+            self.import_assets('04-gpu-trial');self.dump_images('04-trial-pixels',candidates)
+        accepted=0;rejected={}
         for path,before in candidates.items():
             record=self.records[path]
             with Image.open(before['pixels']) as a,Image.open(record['pixels']) as b:
@@ -272,8 +269,13 @@ class Refiner(Optimizer):
             size=(self.project/target[1]).stat().st_size
             if error is not None and acceptable(error,compression=True) and size<=before['bytes']*1.10 and record['gpu_bytes']<before['gpu_bytes']*.90:
                 record.update(gpu_compressed=True,compression_error=error);accepted+=1
-            else:imp.write_text(before['import'])
-        self.import_assets('04-gpu-final');self.dump_images('04-pixels')
+            else:
+                imp.write_text(before['import']);rejected[path]=before
+        if rejected:self.import_assets('04-gpu-final')
+        for path,before in rejected.items():
+            self.records[path].update(pixels=before['pixels'],gpu_bytes=before['gpu_bytes'])
+            self._dirty_pixels.discard(path)
+        self.dump_images('04-pixels')
         self.changes.append({'gpu_compression_trials':len(candidates),'gpu_compression_accepted':accepted,'renderer':'Compatibility/S3TC','disk_growth_limit':1.10})
         self.measure('04-gpu-compression',accepted)
 
@@ -298,7 +300,7 @@ class Refiner(Optimizer):
             maps=tuple(sorted(users.get(path,{record['map']})))
             role=('animated-' if record.get('animated') else '')+('background' if record['layers'].issubset({'bg','mg'}) else 'props')
             groups.setdefault((maps,mode,role),[]).append((path,image.width,image.height));images[path]=image
-        count=pages_count=0;pad=2
+        count=pages_count=0;pad=2;coverage_jobs=[]
         for (maps,mode,role),items in groups.items():
             if len(items)<3:continue
             map_id=maps[0]+'-'+digest(compact([maps,role]).encode())[:6]
@@ -316,12 +318,14 @@ class Refiner(Optimizer):
                 template=copy.deepcopy(self.records[keys[0]]);template.update(format='png',path=resource,atlas_page=True,coverage=False,pixels=p)
                 template['layers']=set().union(*(self.records[path]['layers'] for path in keys))
                 if mode=='L':
-                    resource=resource.removesuffix('.png')+'.res';self.image_job(f'05-r8-{map_id}-{number}',{'mode':'coverage','assets':[{'input':str(p),'output':resource}]});p.unlink();template.update(coverage=True,coverage_bytes=w*h,format='res')
+                    resource=resource.removesuffix('.png')+'.res';coverage_jobs.append({'input':str(p),'output':resource});template.update(coverage=True,coverage_bytes=w*h,format='res')
                 for path,x,y in placements:
                     image=images[path];region=folder/(digest(path.encode())+'.tres');atlas_type='ImageTexture' if mode=='L' else 'Texture2D'
                     region.write_text(f'[gd_resource type="AtlasTexture" load_steps=2 format=3]\n[ext_resource type="{atlas_type}" path="{resource}" id="1"]\n[resource]\natlas = ExtResource("1")\nregion = Rect2({x}, {y}, {image.width}, {image.height})\n')
                     region_path='res://'+region.relative_to(self.project).as_posix();self.edit_asset(path,region_path);self.records.pop(region_path);self.region_files.append(region_path);count+=1
                 self.records[resource]=template;pages_count+=1
+        self.image_job('05-r8-pages',{'mode':'coverage','assets':coverage_jobs})
+        for job in coverage_jobs:Path(job['input']).unlink()
         self.changes.append({'atlas_symbols':count,'atlas_pages':pages_count,'padding_pixels':pad,'grouping':'identical map users, animation/background/props, RGB/RGBA/R8 format','page_area_growth_limit':1.30,'ambient_assets_excluded':True})
         self.import_assets('05-atlas');self.dump_images('05-pixels');self.measure('05-atlas',count)
 
@@ -339,6 +343,7 @@ class Refiner(Optimizer):
             self.import_assets('resume');start=next(i+1 for i,(name,_) in enumerate(stages) if name==self.steps[-1]['step'])
         for name,action in stages[start:]:
             with self.timing(name,'pass'):action()
+        self.flush_imports('final')
         super().validate(self.output/'06-source-formats.pck')
         (self.output/'assets.json').write_text(json.dumps({path:{k:v for k,v in r.items() if k not in ('svg_text','layers','pixels')} for path,r in self.records.items()},indent=2))
         return self.steps

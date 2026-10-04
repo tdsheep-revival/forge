@@ -37,6 +37,17 @@ measurements = refine.run(
 directory. `timings.json` separately records pass, Godot import/script/export,
 image-job asset counts, and checkpoint durations, including failed operations.
 These wall-clock diagnostics never enter deterministic reports or delivery.
+Imports and pixel dumps are scheduled from changes to live texture bytes and
+import settings. Unchanged textures retain their cached pixels and GPU metrics;
+scene, runtime, alias, and deletion edits are flushed before the chain finishes
+or exports a pack. Every pass still records its measurement row and applies the
+same quality gates. GPU trials dump only candidates and restore cached reference
+pixels and metrics after reimporting rejected settings. R8 atlas pages share one
+creation job.
+
+`debug_snapshots=True` keeps complete per-stage pixel directories by copying
+unchanged cached PNGs. Set it to `False` to keep only fresh dumps while retaining
+the pixels needed by subsequent quality comparisons.
 Pack export and validation scripts are opt-in (`export_packs=True`,
 `validation_scripts=(...)`), and a build tool or effect rasterizer that is
 missing fails with an actionable message.
