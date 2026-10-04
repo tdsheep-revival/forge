@@ -113,13 +113,22 @@ regions per texture and `size` at 64. Every map build therefore:
 2. runs `optimize.maps` once over the corpus, then `optimize.refine` on top;
 3. publishes the shared pages as recipe-level files, recorded in
    `records/maps/_shared.json`;
-4. stages each map's optimized resources, compresses its scene with the shared
-   pages present, and publishes it.
+4. saves each map's compressed scene in the already imported refinement project,
+   stages its resources, and publishes it. Each save uses an isolated Godot
+   process; no map save copies or reimports the corpus.
 
 The pass reports (`optimized/report.json`, `refined/report.json`, their
 `assets.json`, and, with `--debug-json`, the pixel dumps) are copied to
 `outputs/intermediate/maps/_corpus/` because the corpus scratch space itself is
 removed when the build finishes.
+
+Forge disables checkpoint copies in these disposable workspaces and creates
+complete pixel snapshots only for `--debug-json`. Corpus compilation and chain
+durations are retained in `_corpus/timings.json`; each stage has its own
+`timings.json`, and each converted map records its scene-save duration in
+`maps/<id>/timings.json`. Timings are diagnostics only, never delivered or hashed
+as provenance. Failed corpus runs retain the available reports and timings;
+failed scene saves record their timing while keeping the previous delivered map.
 
 Everything else — the runtime layer, staging, per-resource provenance, and
 ownership — is unchanged. A map scene therefore resolves
@@ -148,17 +157,21 @@ previous project unless the caller owns it.
 ## Measurements
 
 Record measurements from the current pipeline; never carry forward historical
-figures. A single-map run of both map chains on the current workspace gives:
+figures. A local before/after comparison using the same manifest and toolchain,
+forced builds, and separate output directories measured:
 
-```text
-00-baseline         assets 95.7 KiB  textures 100.2 KiB  image bytes 23.7 MB  JSON 133.5 KiB
-04-resolution       assets 95.7 KiB  textures 98.3 KiB   image bytes 18.1 MB
-07-palette          assets 132.7 KiB textures 100.2 KiB  image bytes 18.1 MB
-08-format           assets 93.6 KiB  textures 100.2 KiB  image bytes 18.1 MB
-09-runtime-metadata assets 93.6 KiB  textures 100.2 KiB  JSON 67.0 KiB
-03-tiles (refine)   assets 94.2 KiB  textures 100.3 KiB  image bytes 17.4 MB
-05-atlas (refine)   24 assets packed into shared pages
-```
+| Build | Before | After | Reduction |
+|---|---:|---:|---:|
+| Rendering, manifest-selected single map | 28.6 s | 21.7 s | 24 % |
+| Rendering, all 38 selected maps | 662.1 s | 277.5 s | 58 % |
+| Size, all 38 selected maps | 735.5 s | 321.7 s | 56 % |
 
-Wall clock is roughly 12 s to optimize and 14 s to refine one map, dominated by
-Godot import passes.
+The single-map values are medians of three forced runs; corpus values are one
+forced run per profile and implementation. Every delivered file hash and every
+deterministic pass report matched the baseline in both profiles. The single-map
+build reduced Godot launches from 30 to 23, including scene serialization.
+
+Use the intermediate timing files to locate the remaining work on the current
+manifest. On the rendering corpus above, refinement's image-quality resolution
+trials took 72.9 s, palette reduction 37.5 s, and atlas construction 25.5 s.
+These quality comparisons and optimization decisions are unchanged.

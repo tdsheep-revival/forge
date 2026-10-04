@@ -2,11 +2,13 @@
 
 import json
 import shutil
+from contextlib import contextmanager
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 from framewright.core.errors import ConversionError
-from framewright.exporters.godot import compress_scene
+from framewright.exporters.godot import save_compressed_scene
 from framewright.exporters.namespace import namespace_path
 from framewright.maps.compiler import compile_map, write_map
 from framewright.optimize import maps as map_passes
@@ -14,7 +16,6 @@ from framewright.optimize import refine as refine_passes
 from framewright.swf.document import SwfDocument
 
 from ..build.context import BuildContext
-from ..build.staging import staging_directory
 from ..manifest import ResourceEntry, map_entries
 from . import (
     CatalogRow,
@@ -44,6 +45,21 @@ TILE_LIMIT_SIZE = 64
 SHARED_DIRECTORIES = ("atlases", "tiles")
 #: Key for this recipe's corpus scratch state.
 CORPUS_KEY = "maps"
+
+
+@contextmanager
+def _timing(path: Path, operations: list[dict[str, Any]], stage: str, **metrics):
+    """Keep nondeterministic build timings outside provenance and delivery."""
+    started = perf_counter()
+    succeeded = False
+    try:
+        yield
+        succeeded = True
+    finally:
+        operations.append({"stage": stage, **metrics, "seconds": perf_counter() - started,
+                           "success": succeeded})
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"operations": operations}, indent=2))
 
 
 def conversion_options(context: BuildContext) -> dict[str, Any]:
@@ -81,35 +97,40 @@ def prepare_corpus(
     source_root = workspace / "source"
     source_root.mkdir(parents=True, exist_ok=True)
     diagnostics: dict[str, Any] = {}
+    timings: list[dict[str, Any]] = []
+    timing_path = workspace / "timings.json"
     for entry in entries:
         destination = source_root / entry.resource_id
         destination.mkdir(parents=True)
-        diagnostics[entry.resource_id] = _compile(context, entry, destination)
+        with _timing(timing_path, timings, "compile", kind="compile", resource=entry.resource_id):
+            diagnostics[entry.resource_id] = _compile(context, entry, destination)
     state["diagnostics"] = diagnostics
 
     shared = {
         "godot": context.toolchain.command("godot"),
         "assets_dir": context.paths.assets_dir,
+        "debug_snapshots": context.debug_json,
     }
     optimized = workspace / "optimized"
-    map_passes.run(source_root, optimized, max_zoom=MAX_ZOOM, **shared)
+    with _timing(timing_path, timings, "optimize", kind="corpus"):
+        map_passes.run(source_root, optimized, max_zoom=MAX_ZOOM, **shared)
     refined = workspace / "refined"
-    refine_passes.run(
-        source_root,
-        refined,
-        input_dir=optimized,
-        tile_limit=TILE_LIMIT_SIZE if context.profile == SIZE_PROFILE else TILE_LIMIT,
-        **shared,
-    )
+    with _timing(timing_path, timings, "refine", kind="corpus"):
+        refine_passes.run(
+            source_root,
+            refined,
+            input_dir=optimized,
+            tile_limit=TILE_LIMIT_SIZE if context.profile == SIZE_PROFILE else TILE_LIMIT,
+            checkpoints=False,
+            **shared,
+        )
     produced = refined / "project" / context.namespace.removeprefix("res://") / "maps"
     if not produced.is_dir():
         raise ConversionError("Map passes produced no refined corpus.")
     state["produced"] = produced
-    namespace_dir = context.namespace.removeprefix("res://")
-    # The share pass points duplicates at one resource's copy, so a map's scene
-    # may reference another map's symbols; the whole refined corpus is therefore
-    # a root the compression workspace provides but the map does not own.
-    state["shared_roots"] = {f"{namespace_dir}/maps": produced}
+    # Refinement's final import barrier makes this whole corpus ready to save.
+    # Keep cross-map symbols and shared pages in place for every isolated save.
+    state["project"] = refined / "project"
 
     files: list[SharedFile] = []
     for directory in SHARED_DIRECTORIES:
@@ -145,20 +166,23 @@ def convert(context: BuildContext, entry: ResourceEntry, staging: Path) -> Conve
     resource_dir = namespace_path(context.namespace, "maps", entry.resource_id)
     manifest = _stage_corpus_map(context, entry, staging)
 
-    # Only the engine can serialise the compressed binary scene. The throwaway
-    # project mirrors the delivered layout so the scene's res:// paths hold.
+    # Only the engine can serialise the compressed binary scene. Reuse the
+    # imported corpus project, with a separate save process for each map.
     state = context.corpus.get(CORPUS_KEY) or {}
-    shared_roots = state.get("shared_roots")
-    with staging_directory(
-        context.paths.staging_root, f"godot-maps-{entry.resource_id}"
-    ) as workspace:
-        produced = compress_scene(
+    project = state.get("project")
+    if project is None or not project.is_dir():
+        raise ConversionError("No imported map corpus project is available.")
+    produced = project / resource_dir.removeprefix("res://") / COMPRESSED_SCENE_NAME
+    timing_path = context.paths.intermediate_dir / "maps" / entry.resource_id / "timings.json"
+    with _timing(timing_path, [], "scene-save", kind="godot", operation="save"):
+        save_compressed_scene(
             context.toolchain.command("godot"),
-            workspace,
-            staging,
-            resource_dir.removeprefix("res://"),
-            extra_roots=shared_roots,
+            project,
+            f"{resource_dir}/{EDITABLE_SCENE_NAME}",
+            f"{resource_dir}/{COMPRESSED_SCENE_NAME}",
         )
+        if not produced.is_file():
+            raise ConversionError(f"Godot did not produce {produced}.")
         shutil.copyfile(produced, staging / COMPRESSED_SCENE_NAME)
 
     deliverable: list[StagedFile] = []

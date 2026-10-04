@@ -6,11 +6,13 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
+from framewright.core.errors import ConversionError
 from framewright.exporters.names import CATALOG_MEMBER_NAME
 
 from tdsheep_forge.build.context import BuildContext, BuildPaths
-from tdsheep_forge.build.tools import Toolchain
+from tdsheep_forge.build.tools import Tool, Toolchain
 from tdsheep_forge.manifest import ResourceEntry
 from tdsheep_forge.recipes import CatalogRow
 from tdsheep_forge.recipes import maps as map_recipe
@@ -93,6 +95,92 @@ class MapCatalogTests(unittest.TestCase):
                 map_recipe.render_catalog(context, [map_row("map-a", 1, "A")], b"not json")
             )
             self.assertEqual([entry["id"] for entry in document["entries"]], ["map-a"])
+
+
+class MapConversionTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        paths = make_context(self.root).paths
+        self.context = BuildContext(paths, Toolchain({'godot': Tool('godot', 'godot', 'fixture')}),
+                                    'compiler', 'runtime')
+        self.project = self.root / 'project'
+        self.maps = self.project / 'framewright/maps'
+        self.context.corpus['maps'] = {'project': self.project, 'produced': self.maps}
+        self.entry = map_row('m1', 1, 'Fixture').entry
+        source = self.maps / self.entry.resource_id
+        source.mkdir(parents=True)
+        (source / 'map.tscn').write_text('fixture scene')
+        (source / 'map.json').write_text('{}')
+
+    def save(self, command, project, scene, output):
+        self.assertEqual(project, self.project)
+        (project / output.removeprefix('res://')).write_bytes(b'compressed scene')
+
+    def stage(self, name):
+        path = self.root / name
+        path.mkdir()
+        return path
+
+    def test_scene_saves_share_the_imported_project_and_keep_cross_map_dependencies(self):
+        other = self.maps / 'synthetic-dependency/symbols/shared.svg'
+        other.parent.mkdir(parents=True)
+        other.write_text('shared symbol')
+        with mock.patch.object(map_recipe, 'save_compressed_scene', side_effect=self.save) as save:
+            result = map_recipe.convert(self.context, self.entry, self.stage('staging'))
+        save.assert_called_once_with('godot', self.project,
+                                    'res://framewright/maps/m1/map.tscn',
+                                    'res://framewright/maps/m1/map.scn')
+        self.assertTrue(other.is_file())
+        self.assertEqual([file.relative for file in result.deliverable], ['maps/m1/map.scn'])
+        self.assertNotIn('timings', str(result.diagnostics))
+        self.assertEqual((self.root / 'staging/map.scn').read_bytes(), b'compressed scene')
+        self.assertTrue((self.context.paths.intermediate_dir / 'maps/m1/timings.json').exists())
+
+    def test_a_failed_save_keeps_previous_delivery_and_records_failed_timing(self):
+        previous = self.context.paths.delivery_root / 'maps/m1/map.scn'
+        previous.parent.mkdir(parents=True)
+        previous.write_bytes(b'previous')
+        with mock.patch.object(map_recipe, 'save_compressed_scene', side_effect=ConversionError('save failed')), self.assertRaisesRegex(ConversionError, 'save failed'):
+            map_recipe.convert(self.context, self.entry, self.stage('failed'))
+        self.assertEqual(previous.read_bytes(), b'previous')
+        operations = json.loads((self.context.paths.intermediate_dir / 'maps/m1/timings.json').read_text())['operations']
+        self.assertFalse(operations[0]['success'])
+        with mock.patch.object(map_recipe, 'save_compressed_scene', side_effect=self.save):
+            map_recipe.convert(self.context, self.entry, self.stage('recovered'))
+        self.assertTrue(json.loads((self.context.paths.intermediate_dir / 'maps/m1/timings.json').read_text())['operations'][0]['success'])
+
+    def test_a_successful_process_without_a_scene_is_still_a_failure(self):
+        with mock.patch.object(map_recipe, 'save_compressed_scene'), self.assertRaisesRegex(ConversionError, 'did not produce'):
+            map_recipe.convert(self.context, self.entry, self.stage('missing'))
+
+    def test_two_maps_use_the_same_project_without_reimporting_or_copying_the_corpus(self):
+        other_entry = map_row('synthetic-map', 2, 'Fixture').entry
+        other_source = self.maps / other_entry.resource_id
+        other_source.mkdir()
+        (other_source / 'map.tscn').write_text('second fixture scene')
+        with mock.patch.object(map_recipe, 'save_compressed_scene', side_effect=self.save) as save, mock.patch('framewright.exporters.godot.import_assets') as imports, mock.patch('framewright.exporters.godot.shutil.copytree') as copies:
+            map_recipe.convert(self.context, self.entry, self.stage('first-map'))
+            map_recipe.convert(self.context, other_entry, self.stage('second-map'))
+        self.assertEqual(save.call_count, 2)
+        self.assertTrue(all(call.args[1] == self.project for call in save.call_args_list))
+        imports.assert_not_called()
+        copies.assert_not_called()
+
+    def test_corpus_preparation_disables_checkpoints_and_controls_debug_snapshots(self):
+        workspace = self.root / 'corpus'
+        self.context.corpus['maps'] = {'workspace': workspace}
+
+        def refine(source, output, **options):
+            (output / 'project/framewright/maps').mkdir(parents=True)
+
+        with mock.patch.object(map_recipe, '_compile', return_value={}), mock.patch.object(map_recipe.map_passes, 'run') as optimize, mock.patch.object(map_recipe.refine_passes, 'run', side_effect=refine) as refinement:
+            map_recipe.prepare_corpus(self.context, [self.entry])
+        self.assertFalse(optimize.call_args.kwargs['debug_snapshots'])
+        self.assertFalse(refinement.call_args.kwargs['debug_snapshots'])
+        self.assertFalse(refinement.call_args.kwargs['checkpoints'])
+        self.assertEqual(self.context.corpus['maps']['project'], workspace / 'refined/project')
 
 
 class MonsterCatalogTests(unittest.TestCase):

@@ -389,6 +389,27 @@ class FailureRetentionTests(unittest.TestCase):
             self.assertEqual(self.build(paths, manifest), 0)
             self.assertFalse((paths.failures_dir / "stub" / "stub-a.json").exists())
 
+    def test_a_failed_corpus_stage_retains_timing_diagnostics_without_delivering_them(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            manifest = {"umaps": {}, "wolfs": {}, "stubs": {"stub-a": {}}}
+            paths = self.make_paths(root, manifest)
+
+            def fail(context, entries):
+                workspace = context.corpus['corpus']['workspace']
+                (workspace / 'timings.json').write_text('{"operations":[{"success":false}]}')
+                optimized = workspace / 'optimized'
+                optimized.mkdir()
+                (optimized / 'timings.json').write_text('{"operations":[]}')
+                raise ConversionError('corpus stage failed')
+
+            with mock.patch.dict(_REGISTRY, {"corpus": replace(corpus_recipe(), prepare_corpus=fail)}):
+                self.assertEqual(self.build(paths, manifest, kind='corpus', force=True), 1)
+            corpus = paths.intermediate_dir / 'corpus/_corpus'
+            self.assertFalse(json.loads((corpus / 'timings.json').read_text())['operations'][0]['success'])
+            self.assertTrue((corpus / 'optimized/timings.json').exists())
+            self.assertEqual(list(paths.delivery_root.rglob('timings.json')), [])
+
     def test_a_failed_corpus_stage_keeps_every_owned_file(self):
         registry = mock.patch.dict(_REGISTRY, {"corpus": corpus_recipe()})
         registry.start()

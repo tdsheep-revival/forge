@@ -161,7 +161,7 @@ def _publish_corpus_reports(
         source = workspace / stage
         if not source.is_dir():
             continue
-        for name in ("report.json", "assets.json"):
+        for name in ("report.json", "assets.json", "timings.json"):
             report = source / name
             if report.is_file():
                 _install_bytes(report.read_bytes(), target / stage / name)
@@ -177,6 +177,9 @@ def _publish_corpus_reports(
         final = workspace / "refined" / name
         if final.is_file():
             _install_bytes(final.read_bytes(), target / name)
+    timings = workspace / "timings.json"
+    if timings.is_file():
+        _install_bytes(timings.read_bytes(), target / "timings.json")
 
 
 def _publish_resource(
@@ -644,6 +647,7 @@ def run_build(
                     except Exception as error:  # noqa: BLE001 - one bad corpus must not stop the build.
                         message = f"{type(error).__name__}: {error}"
                         _corpus_failure(context, recipe, message)
+                        _publish_corpus_reports(context, recipe, workspace, debug_json)
                         shared = ()
                         # The stage produced nothing, so every file the previous
                         # build owned — including the corpus-shared pages each map
