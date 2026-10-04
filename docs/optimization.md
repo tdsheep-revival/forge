@@ -48,6 +48,9 @@ creation job.
 `debug_snapshots=True` keeps complete per-stage pixel directories by copying
 unchanged cached PNGs. Set it to `False` to keep only fresh dumps while retaining
 the pixels needed by subsequent quality comparisons.
+Refinement writes resumable checkpoints by default. `checkpoints=False` skips
+the project copies and checkpoint JSON for disposable workspaces; `resume=True`
+still reads an existing checkpoint and retains the usual import barrier.
 Pack export and validation scripts are opt-in (`export_packs=True`,
 `validation_scripts=(...)`), and a build tool or effect rasterizer that is
 missing fails with an actionable message.

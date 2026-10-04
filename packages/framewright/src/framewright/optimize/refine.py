@@ -25,7 +25,8 @@ from .maps import Optimizer, compact, digest
 class Refiner(Optimizer):
     """Refines the workspace an `Optimizer` run produced."""
 
-    def __init__(self,source,output,*,input_dir=None,tile_limit=16,resume=False,**options):
+    def __init__(self,source,output,*,input_dir=None,tile_limit=16,resume=False,
+                 checkpoints=True,**options):
         super().__init__(source,output,**options)
         self.input=Path(input_dir).resolve() if input_dir else self.project
         self.region_files=[];self._ambient_paths=None
@@ -33,6 +34,7 @@ class Refiner(Optimizer):
             raise ValueError('tile_limit must be between 1 and 64')
         self.tile_limit=tile_limit
         self.resume=resume
+        self.checkpoints=checkpoints
 
     def fix_steps(self,text):
         # Godot requires all external resources before subresources. A map can
@@ -96,6 +98,7 @@ class Refiner(Optimizer):
         super().edit_asset(old,new,ratio,offset,coverage)
 
     def checkpoint(self):
+        if not self.checkpoints:return
         with self.timing('checkpoint','checkpoint'):
             self._write_checkpoint()
 

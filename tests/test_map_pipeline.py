@@ -42,6 +42,28 @@ class WorkspaceTests(unittest.TestCase):
 
 
 class ImportSchedulingTests(WorkspaceTests):
+    def test_disabling_checkpoints_skips_the_project_copy_and_checkpoint_json(self):
+        optimizer = self.optimizer
+        optimizer.checkpoints = False
+        with mock.patch("framewright.optimize.refine.shutil.copytree") as copy:
+            optimizer.checkpoint()
+        copy.assert_not_called()
+        self.assertFalse((optimizer.output / 'checkpoint.json').exists())
+        self.assertFalse((optimizer.output / 'checkpoint-project').exists())
+
+    def test_default_checkpoint_is_resumable(self):
+        optimizer = self.optimizer
+        (optimizer.project / '.map-optimizer-owned').write_text('fixture')
+        optimizer.steps = [{'step': '06-source-formats'}]
+        optimizer.checkpoint()
+        with mock.patch("framewright.optimize.maps.shutil.which", return_value="godot"):
+            resumed = Refiner(optimizer.source, optimizer.output, resume=True)
+        resumed.run_godot = mock.Mock()
+        resumed.build()
+        self.assertEqual(resumed.steps, optimizer.steps)
+        self.assertTrue((resumed.project / '.map-optimizer-owned').exists())
+        resumed.run_godot.assert_called_once()
+
     def test_no_op_passes_do_not_launch_godot(self):
         optimizer = self.optimizer
         optimizer.import_assets("baseline")
