@@ -102,7 +102,7 @@ class FingerprintSplitTests(unittest.TestCase):
     def test_a_manifest_only_change_refreshes_the_catalog_not_the_artwork(self):
         with tempfile.TemporaryDirectory() as temporary:
             context = self.make_context(Path(temporary))
-            recipe = get_recipe("monsters")
+            recipe = get_recipe("maps")
             consumed = {"swf": "deadbeef"}
             first = resource_fingerprints(
                 context,
@@ -125,11 +125,11 @@ class FingerprintSplitTests(unittest.TestCase):
             root = Path(temporary)
             entry = ResourceEntry("map-a", ("map-a",), {"id": "map-a", "name": "甲", "index": 1})
             plain = resource_fingerprints(
-                self.make_context(root), get_recipe("monsters"), entry, {"swf": "deadbeef"}
+                self.make_context(root), get_recipe("maps"), entry, {"swf": "deadbeef"}
             )
             overridden = resource_fingerprints(
                 replace(self.make_context(root), sprite_frame_rates={"map-a": ["12"]}),
-                get_recipe("monsters"),
+                get_recipe("maps"),
                 entry,
                 {"swf": "deadbeef"},
             )
@@ -139,7 +139,7 @@ class FingerprintSplitTests(unittest.TestCase):
     def test_shared_corpus_files_participate_in_the_artwork_fingerprint(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            recipe = get_recipe("monsters")
+            recipe = get_recipe("maps")
             entry = ResourceEntry("map-a", ("map-a",), {"id": "map-a", "name": "甲", "index": 1})
             baseline = resource_fingerprints(
                 self.make_context(root), recipe, entry, {"swf": "deadbeef"}
@@ -192,8 +192,8 @@ class BuildRunTests(unittest.TestCase):
             self.assertFalse(paths.failures_dir.exists())
 
     def test_profile_is_refused_when_a_selected_recipe_does_not_support_it(self):
-        recipe = replace(get_recipe("monsters"), supported_profiles=("rendering",))
-        with self.assertRaisesRegex(ConversionError, "not implemented for: monsters"):
+        recipe = replace(get_recipe("maps"), supported_profiles=("rendering",))
+        with self.assertRaisesRegex(ConversionError, "not implemented for: maps"):
             require_profiles([recipe], "size")
         require_profiles([recipe], "rendering")
 
@@ -285,15 +285,18 @@ class _CorpusConversion(_StubConversion):
     """A corpus recipe that publishes one shared page and can be told to fail."""
 
     fail_corpus = False
+    stages = 0
+    salt = 0
 
     @staticmethod
     def prepare_corpus(context: BuildContext, entries: list[ResourceEntry]):
         if _CorpusConversion.fail_corpus:
             raise ConversionError("corpus stage failed")
+        _CorpusConversion.stages += 1
         workspace = context.corpus["corpus"]["workspace"]
-        page = workspace / "shared.txt"
-        page.write_text("shared\n", encoding="utf-8")
-        return (SharedFile(page, "corpus/shared.txt"),)
+        page = workspace / f"shared-{_CorpusConversion.salt}.txt"
+        page.write_text(f"shared-{_CorpusConversion.salt}\n", encoding="utf-8")
+        return (SharedFile(page, f"corpus/shared-{_CorpusConversion.salt}.txt"),)
 
     @staticmethod
     def convert(context: BuildContext, entry: ResourceEntry, staging: Path) -> ConversionResult:
@@ -395,10 +398,10 @@ class FailureRetentionTests(unittest.TestCase):
             root = Path(temporary)
             paths = self.make_paths(root, {"umaps": {}, "wolfs": {}})
             manifest = {"umaps": {}, "wolfs": {}, "stubs": {"stub-a": {}}}
-            shared = paths.delivery_root / "corpus" / "shared.txt"
+            shared = paths.delivery_root / "corpus" / "shared-0.txt"
             self.assertEqual(self.build(paths, manifest, kind="corpus"), 0)
             self.assertIn(
-                "corpus/shared.txt", load_owned(paths.intermediate_dir)["recipes"]["corpus"]
+                "corpus/shared-0.txt", load_owned(paths.intermediate_dir)["recipes"]["corpus"]
             )
 
             _CorpusConversion.fail_corpus = True
@@ -410,7 +413,7 @@ class FailureRetentionTests(unittest.TestCase):
             self.assertIn("corpus stage failed", failure["error"])
             self.assertTrue(shared.is_file(), "a failed corpus must not delete shared pages")
             owned = load_owned(paths.intermediate_dir)["recipes"]["corpus"]
-            self.assertIn("corpus/shared.txt", owned)
+            self.assertIn("corpus/shared-0.txt", owned)
             self.assertIn("corpus/stub-a/payload.txt", owned)
             catalog = json.loads(
                 (paths.delivery_root / "corpus" / "catalog.json").read_text(encoding="utf-8")
@@ -438,6 +441,110 @@ class FailureRetentionTests(unittest.TestCase):
                 (paths.delivery_root / "stub" / "catalog.json").read_text(encoding="utf-8")
             )
             self.assertEqual(catalog["entries"], [])
+            self.assertEqual(verify(paths), [])
+
+
+class CorpusStageReuseTests(unittest.TestCase):
+    """The pass chains only run when the corpus they describe changed."""
+
+    def setUp(self):
+        registry = mock.patch.dict(_REGISTRY, {"corpus": corpus_recipe()})
+        registry.start()
+        self.addCleanup(registry.stop)
+        self.addCleanup(setattr, _CorpusConversion, "stages", 0)
+        self.addCleanup(setattr, _CorpusConversion, "salt", 0)
+        _CorpusConversion.stages = 0
+        _CorpusConversion.salt = 0
+
+    def make_paths(self, root: Path, manifest: dict) -> BuildPaths:
+        manifest_path = root / "sys_config.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        (root / "swf").mkdir()
+        (root / "swf" / "corpus-a.swf").write_bytes(b"FWS")
+        return BuildPaths(
+            assets_dir=root / "swf",
+            manifest=manifest_path,
+            delivery_dir=root / "delivered",
+            intermediate_dir=root / "intermediate",
+        )
+
+    def build(self, paths: BuildPaths, *, force: bool = False, debug_json: bool = False) -> int:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            return run_build("corpus", paths, force=force, debug_json=debug_json)
+
+    def test_an_unchanged_corpus_is_adopted_instead_of_staged_again(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = self.make_paths(root, {"stubs": {"corpus-a": {}}})
+            self.assertEqual(self.build(paths), 0)
+            self.assertEqual(_CorpusConversion.stages, 1)
+            page = paths.delivery_root / "corpus" / "shared-0.txt"
+            payload = paths.delivery_root / "corpus" / "corpus-a" / "payload.txt"
+            self.assertEqual(self.build(paths), 0)
+            self.assertEqual(_CorpusConversion.stages, 1, "an unchanged corpus must not restage")
+            self.assertTrue(page.is_file(), "the adopted page must stay delivered")
+            self.assertTrue(payload.is_file())
+            self.assertIn(
+                "corpus/shared-0.txt", load_owned(paths.intermediate_dir)["recipes"]["corpus"]
+            )
+            self.assertEqual(verify(paths), [])
+
+    def test_a_changed_source_stages_the_corpus_again(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = self.make_paths(root, {"stubs": {"corpus-a": {}}})
+            self.assertEqual(self.build(paths), 0)
+            (paths.assets_dir / "corpus-a.swf").write_bytes(b"FWS2")
+            self.assertEqual(self.build(paths), 0)
+            self.assertEqual(_CorpusConversion.stages, 2)
+            self.assertEqual(verify(paths), [])
+
+    def test_a_missing_shared_page_stages_the_corpus_again(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = self.make_paths(root, {"stubs": {"corpus-a": {}}})
+            self.assertEqual(self.build(paths), 0)
+            page = paths.delivery_root / "corpus" / "shared-0.txt"
+            page.unlink()
+            self.assertEqual(self.build(paths), 0)
+            self.assertEqual(_CorpusConversion.stages, 2)
+            self.assertTrue(page.is_file())
+            self.assertEqual(verify(paths), [])
+
+    def test_a_debug_json_build_stages_the_corpus_again(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = self.make_paths(root, {"stubs": {"corpus-a": {}}})
+            self.assertEqual(self.build(paths), 0)
+            # The readable pixel dumps only exist because a pass run wrote them.
+            self.assertEqual(self.build(paths, debug_json=True), 0)
+            self.assertEqual(_CorpusConversion.stages, 2)
+
+    def test_a_forced_build_stages_the_corpus_again(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = self.make_paths(root, {"stubs": {"corpus-a": {}}})
+            self.assertEqual(self.build(paths), 0)
+            self.assertEqual(self.build(paths, force=True), 0)
+            self.assertEqual(_CorpusConversion.stages, 2)
+
+    def test_a_merged_shared_record_still_adopts_the_stage_it_produced(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = self.make_paths(root, {"stubs": {"corpus-a": {}, "corpus-b": {}}})
+            (paths.assets_dir / "corpus-b.swf").write_bytes(b"FWS")
+            self.assertEqual(self.build(paths), 0)
+            # A restricted stage keeps the previous pages as well, so its record
+            # is wider than what it produced; the resource fingerprints were
+            # built against the produced set, so adoption must use that one.
+            _CorpusConversion.salt = 1
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                self.assertEqual(
+                    run_build("corpus", paths, only=["corpus-a", "corpus-b"], force=True), 0
+                )
+            self.assertEqual(_CorpusConversion.stages, 2)
+            self.assertEqual(self.build(paths), 0)
+            self.assertEqual(_CorpusConversion.stages, 2, "the produced set must be adopted")
             self.assertEqual(verify(paths), [])
 
 
