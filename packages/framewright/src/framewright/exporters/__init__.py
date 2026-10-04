@@ -1,5 +1,6 @@
 """Godot resource exporters and canonical runtime artifact names."""
 
+from .godot import compress_scene, import_assets, save_compressed_scene, write_project
 from .names import (
     ANIMATION_ARCHIVE_NAME,
     ANIMATION_MEMBER_NAME,
@@ -46,13 +47,17 @@ __all__ = [
     "batch_diagnostics_path",
     "catalog_path",
     "compact_json_bytes",
+    "compress_scene",
     "conversion_diagnostics_path",
+    "import_assets",
     "namespace_path",
     "runtime_files",
     "runtime_package_data",
     "runtime_zip_info",
+    "save_compressed_scene",
     "tool_files",
     "write_animation_archive",
     "write_catalog_archive",
     "write_json_archive",
+    "write_project",
 ]
