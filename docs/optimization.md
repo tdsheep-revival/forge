@@ -34,7 +34,10 @@ measurements = refine.run(
 `source_root` holds one directory per map with `map.tscn`, `map.json`, and
 `symbols/`. Both chains return one measurement row per pass and write
 `report.json`, `assets.json`, pixel dumps, and Godot logs under the output
-directory. Pack export and validation scripts are opt-in (`export_packs=True`,
+directory. `timings.json` separately records pass, Godot import/script/export,
+image-job asset counts, and checkpoint durations, including failed operations.
+These wall-clock diagnostics never enter deterministic reports or delivery.
+Pack export and validation scripts are opt-in (`export_packs=True`,
 `validation_scripts=(...)`), and a build tool or effect rasterizer that is
 missing fails with an actionable message.
 

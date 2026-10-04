@@ -102,6 +102,10 @@ class Refiner(Optimizer):
         super().edit_asset(old,new,ratio,offset,coverage)
 
     def checkpoint(self):
+        with self.timing('checkpoint','checkpoint'):
+            self._write_checkpoint()
+
+    def _write_checkpoint(self):
         backup=self.output/'checkpoint-project'
         if backup.exists():
             if not (backup/'.map-optimizer-owned').exists():raise ValueError('Checkpoint directory is not owned by this tool')
@@ -333,7 +337,8 @@ class Refiner(Optimizer):
             self.records=checkpoint['records'];self.steps=checkpoint['steps'];self.changes=checkpoint['changes'];self.region_files=checkpoint['region_files']
             for record in self.records.values():record['layers']=set(record['layers']);record['pixels']=Path(record['pixels'])
             self.import_assets('resume');start=next(i+1 for i,(name,_) in enumerate(stages) if name==self.steps[-1]['step'])
-        for _,action in stages[start:]:action()
+        for name,action in stages[start:]:
+            with self.timing(name,'pass'):action()
         super().validate(self.output/'06-source-formats.pck')
         (self.output/'assets.json').write_text(json.dumps({path:{k:v for k,v in r.items() if k not in ('svg_text','layers','pixels')} for path,r in self.records.items()},indent=2))
         return self.steps

@@ -15,7 +15,9 @@ import shutil
 import struct
 import subprocess
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 from pathlib import Path
+from time import perf_counter
 
 from ..exporters.godot import PROJECT_CONFIG
 from ..exporters.namespace import ROOT_NAMESPACE
@@ -49,6 +51,7 @@ class Optimizer:
         self.namespace_dir=self.project/ROOT_NAMESPACE.removeprefix('res://')
         self.maps_dir=self.namespace_dir/'maps'
         self.records={};self.steps=[];self.compiled={};self.changes=[]
+        self.timings=[]
         self.assets_dir=Path(assets_dir).resolve() if assets_dir else None
         self.max_zoom=max_zoom;self.export_packs=export_packs
         self.validation_scripts=tuple(Path(path) for path in validation_scripts)
@@ -65,20 +68,34 @@ class Optimizer:
         self.resvg=shutil.which('resvg')
         self.output.mkdir(parents=True,exist_ok=True)
 
+    @contextmanager
+    def timing(self,stage,kind,**metrics):
+        """Record wall-clock diagnostics separately from deterministic reports."""
+        started=perf_counter();succeeded=False
+        try:
+            yield
+            succeeded=True
+        finally:
+            self.timings.append({'stage':stage,'kind':kind,**metrics,
+                                 'seconds':perf_counter()-started,'success':succeeded})
+            (self.output/'timings.json').write_text(json.dumps({'operations':self.timings},indent=2))
+
     def run_godot(self,stage,*arguments):
         log=self.output/f'{stage}.log'
-        with log.open('w') as stream:
+        operation='import' if '--import' in arguments else 'export' if '--export-pack' in arguments else 'script'
+        with self.timing(stage,'godot',operation=operation),log.open('w') as stream:
             result=subprocess.run([self.godot,'--headless','--path',str(self.project),*arguments],stdout=stream,stderr=subprocess.STDOUT,check=False)
-        text=log.read_text()
-        if result.returncode or 'SCRIPT ERROR:' in text or '\nERROR:' in text:
-            raise RuntimeError(f'Godot {stage} failed; see {log}')
+            text=log.read_text()
+            if result.returncode or 'SCRIPT ERROR:' in text or '\nERROR:' in text:
+                raise RuntimeError(f'Godot {stage} failed; see {log}')
 
     def import_assets(self,stage):
         self.run_godot(stage+'-import','--editor','--import','--quit')
 
     def image_job(self,stage,job):
         path=self.output/f'{stage}-job.json';path.write_text(compact(job))
-        self.run_godot(stage,'--script','res://tools/map_asset_images.gd','--',str(path))
+        with self.timing(stage,'images',operation=job.get('mode','dump'),assets=len(job['assets'])):
+            self.run_godot(stage,'--script','res://tools/map_asset_images.gd','--',str(path))
 
     def dump_images(self,stage):
         directory=self.output/'pixels'/stage;directory.mkdir(parents=True,exist_ok=True);jobs=[]
@@ -371,7 +388,8 @@ class Optimizer:
         (self.output/'assets.json').write_text(json.dumps({path:{k:v for k,v in record.items() if k not in ('svg_text','layers','pixels')} for path,record in self.records.items()},indent=2))
 
     def build(self):
-        self.prepare();self.prune();self.share();self.geometry();self.resolution();self.crop();self.coverage();self.palettes();self.formats();self.runtime_metadata()
+        for action in (self.prepare,self.prune,self.share,self.geometry,self.resolution,self.crop,self.coverage,self.palettes,self.formats,self.runtime_metadata):
+            with self.timing(action.__name__,'pass'):action()
         self.validate()
         return self.steps
 
