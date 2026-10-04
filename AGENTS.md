@@ -1,0 +1,165 @@
+# AGENTS.md
+
+Manifest-driven SWF-to-Godot build pipeline. `tdsheep-forge` is the root Python
+application; `framewright` is the reusable library workspace member. Read this
+before changing code, then make one focused, validated commit per change.
+
+## Package boundaries
+
+`pyproject.toml` at the repository root is the `tdsheep-forge` application:
+
+- `tdsheep_forge.manifest` interprets `sys_config.json` (`umaps`, `wolfs`) and
+  projects the effective manifest data used by each recipe.
+- `tdsheep_forge.recipes` registers the explicit build recipes. A recipe
+  declares input selection, its effective manifest projection, conversion
+  options, and its conversion pipeline.
+- `tdsheep_forge.build` owns orchestration, tool preflight, staging and
+  publication, provenance, incremental reuse, and delivery assembly.
+- `tdsheep_forge.playground` owns `playground sync` and the tracked asset lock.
+- `tdsheep_forge.cli` exposes the `tdsheep-forge` console script.
+
+`packages/framewright` is a uv workspace member (`[tool.uv.sources]`). It owns
+everything reusable and must never import `tdsheep_forge`:
+
+- `framewright.swf` parses FWS/CWS documents, shape records, display lists, and
+  timeline selection.
+- `framewright.animation` and `framewright.rendering` flatten timelines and
+  render vector symbols; `framewright.atlas` packs shared symbol atlases.
+- `framewright.maps` compiles named map display lists into editor scenes.
+- `framewright.optimize` holds the reusable size/quality passes for maps and
+  monster deployment.
+- `framewright.exporters` writes Godot resources and archives, taking an
+  explicit Godot resource namespace instead of discovering a `project.godot`.
+- `framewright.runtime` packages the delivered Godot runtime scripts and
+  shaders as Python package resources, so installed wheels ship them.
+
+Reusable code must not depend on repository paths, the current working
+directory, or a surrounding Godot project. Pass paths and the resource
+namespace in explicitly.
+
+## Assets and outputs
+
+Tracked: source code, documentation, the playground project (UI, inspection
+controls, test actors, scenes), tests, and `playground/assets.lock.json`.
+
+Ignored, populated locally:
+
+```text
+inputs/swf/              Default SWF directory
+inputs/sys_config.json   Default user-supplied manifest
+outputs/delivered/       Compact downstream Godot resource tree
+outputs/intermediate/    Readable exports, diagnostics, caches, verification data
+playground/framewright/  Local copy of delivered resources
+playground/debug/        Optional intermediate inspection data
+```
+
+Never track raw assets, `.import` sidecars, `.godot/` caches, captures, or build
+output. `inputs/` is populated from local sources for migration validation;
+asset-independent tests must synthesize their own fixtures instead of relying on
+local inputs.
+
+The Apache License 2.0 covers the software only. Raw game assets and their converted
+derivatives are never covered by it and keep their owners' rights.
+
+## Downstream resource contract
+
+A build publishes exactly one self-contained `framewright/` tree under the
+delivery directory. Downstream users copy it into their Godot project root; all
+runtime paths are therefore `res://framewright/...`. Maps are written directly
+under their IDs (no `original/` level) as compressed binary scenes with shared
+symbol atlases. The tree contains the runtime scripts and shaders, maps,
+monsters, shared resources, and compact catalogs.
+
+The tracked playground consumes exactly that tree. `tdsheep-forge playground
+sync` verifies the delivered files against their records and mirrors them into
+the ignored `playground/framewright/`; `playground/debug/` receives readable
+intermediates only when `--with-debug` is passed, and never feeds delivery.
+Godot checks select resources from the built catalogs; anything that must name a
+resource takes it from the environment.
+
+Maps are delivered as compressed binary scenes/resources; editable scenes and
+readable manifests stay in `outputs/intermediate/`. Diagnostics, source
+inventories, debug JSON, captures, and intermediate copies are never delivered.
+
+## Source animation semantics
+
+The corpus is pure keyframe MovieClips at an authored source rate (usually
+24 FPS). Preserve authored poses exactly; never invent interpolated poses. The
+top clip holds 3–4 direction MovieClips; each direction timeline is split by a
+marker into walk (loop) and death (play once, clamp at the final pose). Nested
+MovieClips are evaluated offline on their own effective clock.
+
+Preserve authored FPS, transforms, drawing order, direction mirroring,
+walk/death timing, and map sorting/color behavior. Unsupported reachable
+features must fail conversion instead of degrading to per-frame rasterization.
+
+## Optimization profiles
+
+`rendering` is the default profile; the size-focused `size` map profile is
+explicit. Monsters keep authored poses, shared vector symbols, packed runtime
+placements, and compressed SVG atlases embedded in deterministic animation
+ZIPs. Maps integrate the existing size passes and rendering refinements:
+shared materials, sparse tiles, and symbol atlases, behind the existing quality
+gates. Record measurements from the current pipeline; never carry forward
+historical numbers.
+
+Optimized map builds require Godot and `resvg`. Preflight tools first and fail
+with an actionable message when a required tool is missing.
+
+## Provenance
+
+Every conversion records SHA-256 provenance for referenced SWF bytes, any other
+inputs actually consumed, normalized conversion options, compiler/runtime
+content fingerprints, relevant toolchain versions, the normalized effective
+manifest projection, every delivered file, and an aggregate delivery hash.
+
+Artwork and catalog fingerprints are separate: changing a map name refreshes
+its catalog without recompiling artwork. Output is reused only when input
+fingerprints match and delivered files still match their recorded hashes.
+Serialization, ZIP metadata, and Godot resource IDs must be reproducible;
+absolute paths and timestamps never enter deterministic records.
+
+Conversion records live in `outputs/intermediate/`. Publication goes through
+staging: keep the previous valid artifact on failure, record the failure in
+intermediates, return a nonzero exit code, and clean up only converter-owned
+files.
+
+## Validation
+
+```sh
+uv sync
+uv run python -m unittest discover -s tests -v
+uv run tdsheep-forge build all
+uv run tdsheep-forge playground sync --update-lock
+```
+
+Run the affected command and observe its output; do not report a change as
+validated from a unit test alone. Structural tests use synthetic fixtures.
+Godot checks run headless against the playground project.
+
+Never hard code a raw asset name — an SWF, monster ID, or catalog key — in
+code, tests, documentation, or examples. The only permitted example map name is
+`m1`; everything else the pipeline needs comes from the manifest or an explicit
+argument. Asset-specific coverage is opt-in: the operator names the
+resource through `TDSHEEP_TEST_MAP`, `TDSHEEP_TEST_TEXT_MAP`, or
+`TDSHEEP_TEST_MONSTER`, and the default suite must pass with none of them set.
+
+## Commits
+
+Use Conventional Commits. The subject is `<type>(<scope>): <imperative
+summary>`, for example `feat(framewright): add sparse tile optimization`.
+
+- Types: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `chore`.
+- Scopes name what changed: `framewright`, `forge`, `workspace`, `playground`,
+  `agents`, `docs`.
+- The body is imperative and explains what changed and why. Wrap identifiers,
+  paths, module names, and commands in backticks: `framewright.swf.document`,
+  `outputs/delivered/`, `uv run tdsheep-forge build all`.
+- End the body with the validation you ran and what it reported.
+
+One focused commit per change. Never mix a mechanical move with a behavior
+change, and never mix the library and the application in a single commit: a
+`framewright` change lands first, and the `forge` change that consumes it lands
+separately. Validate each commit before creating it. Update the docs in the same
+commit as the behavior they describe, and delete superseded code rather than
+leaving shims.

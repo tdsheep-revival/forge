@@ -1,0 +1,68 @@
+# Whitelist: a path is ignored unless a rule below re-includes it.
+#
+# Tracking is opt-in, so a new directory of generated data — exported packs,
+# captures, wheel trees, an editor's scratch state — can never be committed by
+# accident. Everything the repository owns is named here explicitly.
+/*
+
+# --- Source, tests, and documentation ---
+!/.gitignore
+!/AGENTS.md
+!/LICENSE
+!/README.md
+!/docs/
+!/packages/
+!/pyproject.toml
+!/src/
+!/tests/
+!/uv.lock
+
+# --- Local conversion inputs (placeholders are tracked) ---
+!/inputs/
+/inputs/swf/*
+!/inputs/swf/.gitkeep
+/inputs/sys_config.json
+
+# --- Generated outputs (placeholders are tracked) ---
+!/outputs/
+/outputs/delivered/*
+!/outputs/delivered/.gitkeep
+/outputs/intermediate/*
+!/outputs/intermediate/.gitkeep
+
+# --- Playground: the tracked project, never its generated mirrors ---
+!/playground/
+/playground/framewright/*
+!/playground/framewright/.gitkeep
+/playground/debug/*
+!/playground/debug/.gitkeep
+
+# --- Never tracked, even inside an included tree ---
+__pycache__/
+*.py[codz]
+*.py.class
+*.so
+*.egg-info/
+.venv/
+env/
+venv/
+.godot/
+*.import
+/dist/
+/build/
+*.tmp
+*.swp
+.DS_Store
+.idea/
+.vscode/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.marimo/
+
+# --- jj colocated conflict materialization ---
+.jjconflict-*/
+JJ-CONFLICT-README
