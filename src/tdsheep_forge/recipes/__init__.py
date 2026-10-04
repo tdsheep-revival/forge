@@ -111,6 +111,8 @@ def names() -> list[str]:
 #: Declaration order used by the ``all`` build kind.
 RECIPE_ORDER = ("maps", "monsters")
 
+from . import monsters
+
 __all__ = [
     "RECIPE_ORDER",
     "CatalogRow",
