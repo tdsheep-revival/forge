@@ -43,7 +43,12 @@ scene, runtime, alias, and deletion edits are flushed before the chain finishes
 or exports a pack. Every pass still records its measurement row and applies the
 same quality gates. GPU trials dump only candidates and restore cached reference
 pixels and metrics after reimporting rejected settings. R8 atlas pages share one
-creation job.
+creation job. Resolution trials prepare reference alpha and black/white
+composites once per asset, preserving the original float32 operation order.
+Magnified reference patches are prepared only when a trial reaches them and
+reused up to a 16 MiB cache limit per asset; larger patches are compared without
+retaining them. Candidate order, image reconstruction, quality thresholds, and
+error metrics are unchanged.
 
 `debug_snapshots=True` keeps complete per-stage pixel directories by copying
 unchanged cached PNGs. Set it to `False` to keep only fresh dumps while retaining
@@ -157,21 +162,20 @@ previous project unless the caller owns it.
 ## Measurements
 
 Record measurements from the current pipeline; never carry forward historical
-figures. A local before/after comparison using the same manifest and toolchain,
-forced builds, and separate output directories measured:
+figures. A local before/after comparison of quality-reference caching using the same
+manifest and toolchain, forced builds, and separate output directories measured:
 
-| Build | Before | After | Reduction |
+| Rendering build / pass | Before caching | After caching | Reduction |
 |---|---:|---:|---:|
-| Rendering, manifest-selected single map | 28.6 s | 21.7 s | 24 % |
-| Rendering, all 38 selected maps | 662.1 s | 277.5 s | 58 % |
-| Size, all 38 selected maps | 735.5 s | 321.7 s | 56 % |
+| All 38 selected maps | 274.0 s | 249.5 s | 9 % |
+| Resolution quality trials within that corpus | 72.5 s | 46.7 s | 36 % |
 
-The single-map values are medians of three forced runs; corpus values are one
-forced run per profile and implementation. Every delivered file hash and every
-deterministic pass report matched the baseline in both profiles. The single-map
-build reduced Godot launches from 30 to 23, including scene serialization.
+These are one forced run per implementation. Every one of the 1,051 delivered
+file hashes and every deterministic pass report matched. The comparison isolates
+reference caching before authored text omission, which intentionally changes
+text-containing artwork. Synthetic tests also compare every metric exactly
+against the original float32 arithmetic, including transparent pixels, local
+block padding, magnified reference reuse, and rejected candidates.
 
-Use the intermediate timing files to locate the remaining work on the current
-manifest. On the rendering corpus above, refinement's image-quality resolution
-trials took 72.9 s, palette reduction 37.5 s, and atlas construction 25.5 s.
-These quality comparisons and optimization decisions are unchanged.
+Use the intermediate timing files to locate remaining work on the current
+manifest; the measurements above do not predict other input corpora.

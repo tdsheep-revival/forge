@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ..exporters.runtime_package import runtime_files, tool_files
 from .map_refinement import (
+    ImageErrorReference,
     acceptable,
     coverage_plane,
     image_error,
@@ -141,13 +142,15 @@ class Refiner(Optimizer):
             with Image.open(record['pixels']) as source:image=source.convert('RGBA')
             if image.width*image.height<65536:continue
             selected=None
+            reference=ImageErrorReference(image)
+            patch_references={};patch_bytes=0
             # Evaluate reconstructed coverage at full source resolution and at
             # the maximum authored placement/zoom. PNG candidates preserve the
             # exact current optimized raster as their reference, including crops.
             zoom=record['scale']*self.max_zoom/(record['raster_scale']*record.get('density_factor',1))
             for factor in (.125,.25,.375,.5,.75):
                 candidate=scaled_candidate(image,factor);trials+=1
-                restored=candidate.resize(image.size,Image.Resampling.BILINEAR);error=image_error(image,restored)
+                restored=candidate.resize(image.size,Image.Resampling.BILINEAR);error=reference.compare(restored)
                 if not acceptable(error):continue
                 if zoom>1:
                     # Sample many deterministic 64px patches to bound memory
@@ -156,7 +159,14 @@ class Refiner(Optimizer):
                     for y in range(0,image.height,max(64,image.height//6)):
                         for x in range(0,image.width,max(64,image.width//6)):
                             box=(x,y,min(x+64,image.width),min(y+64,image.height));size=(max(1,round((box[2]-x)*zoom)),max(1,round((box[3]-y)*zoom)))
-                            e=image_error(image.crop(box).resize(size,Image.Resampling.BILINEAR),restored.crop(box).resize(size,Image.Resampling.BILINEAR))
+                            patch=patch_references.get(box)
+                            if patch is None:
+                                patch=ImageErrorReference(image.crop(box).resize(size,Image.Resampling.BILINEAR))
+                                # Bound retained zoom data per asset; construct
+                                # only patches reached by the unchanged gates.
+                                if patch_bytes+patch.nbytes<=16*1024*1024:
+                                    patch_references[box]=patch;patch_bytes+=patch.nbytes
+                            e=patch.compare(restored.crop(box).resize(size,Image.Resampling.BILINEAR))
                             if not acceptable(e):passed=False;break
                         if not passed:break
                     if not passed:continue

@@ -7,15 +7,41 @@ def coverage_plane(image):
     return image.convert('RGB').getchannel('R')
 
 
+class ImageErrorReference:
+    """Prepare reference coverage and composites once for repeated quality trials."""
+
+    def __init__(self, reference):
+        import numpy as np
+        a=np.asarray(reference.convert('RGBA'),dtype=np.float32)/255
+        self.alpha=a[:,:,3].copy()
+        self.black=a[:,:,:3]*a[:,:,3,None]
+        # Keep the original float32 operation order. Subtracting two completed
+        # white composites would round differently near the quality thresholds.
+        self.white=self.black+1-self.alpha[:,:,None]
+
+    @property
+    def nbytes(self):
+        return self.alpha.nbytes+self.black.nbytes+self.white.nbytes
+
+    def compare(self, candidate):
+        """Return the same metrics as a single image_error comparison."""
+        import numpy as np
+        b=np.asarray(candidate.convert('RGBA'),dtype=np.float32)/255
+        if self.black.shape!=b[:,:,:3].shape:raise ValueError('Quality comparison dimensions differ')
+        premultiplied=b[:,:,:3]*b[:,:,3,None]
+        alpha=np.abs(self.alpha-b[:,:,3])*255
+        black=np.abs(self.black-premultiplied)*255
+        white=np.abs(self.white-premultiplied-1+b[:,:,3,None])*255
+        return _error_metrics(alpha,black,white)
+
+
 def image_error(reference, candidate):
     """Compare coverage and composites over black/white, including local errors."""
+    return ImageErrorReference(reference).compare(candidate)
+
+
+def _error_metrics(alpha, black, white):
     import numpy as np
-    a=np.asarray(reference.convert('RGBA'),dtype=np.float32)/255
-    b=np.asarray(candidate.convert('RGBA'),dtype=np.float32)/255
-    if a.shape!=b.shape:raise ValueError('Quality comparison dimensions differ')
-    alpha=np.abs(a[:,:,3]-b[:,:,3])*255
-    black=np.abs(a[:,:,:3]*a[:,:,3,None]-b[:,:,:3]*b[:,:,3,None])*255
-    white=np.abs(a[:,:,:3]*a[:,:,3,None]+1-a[:,:,3,None]-b[:,:,:3]*b[:,:,3,None]-1+b[:,:,3,None])*255
     error=np.maximum(black,white)
     # Bound local degradation as well as global averages. Large flat regions
     # must not hide damage to a small detailed corner or a transparent edge.

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from framewright.exporters.namespace import ROOT_NAMESPACE
+from framewright.optimize.map_refinement import ImageErrorReference
 from framewright.optimize.maps import Optimizer
 from framewright.optimize.refine import Refiner
 
@@ -42,6 +43,33 @@ class WorkspaceTests(unittest.TestCase):
 
 
 class ImportSchedulingTests(WorkspaceTests):
+    def test_resolution_trials_reuse_full_and_magnified_references(self):
+        from PIL import Image
+        optimizer = self.optimizer
+        pixels = self.root / 'pixels.png'
+        Image.new('RGBA', (256, 256), (85, 170, 51, 127)).save(pixels)
+        self.asset('texture.png', pixels=pixels, layers={'bg'}, scale=1,
+                   raster_scale=1)
+        optimizer.max_zoom = 2
+        optimizer.has_ambient = mock.Mock(return_value=False)
+        optimizer.import_assets = mock.Mock()
+        optimizer.dump_images = mock.Mock()
+        optimizer.measure = mock.Mock()
+        def edit(old, new, **options):
+            optimizer.records[new] = optimizer.records.pop(old)
+        optimizer.edit_asset = mock.Mock(side_effect=edit)
+        # Reject the first full comparison and the second candidate's first
+        # magnified patch; the third candidate reaches all sixteen patches.
+        with mock.patch('framewright.optimize.refine.acceptable',
+                        side_effect=[False, True, False, True] + [True] * 16), \
+             mock.patch('framewright.optimize.refine.ImageErrorReference',
+                        wraps=ImageErrorReference) as prepare:
+            optimizer.resolution()
+        self.assertEqual(prepare.call_count, 17)
+        self.assertEqual(optimizer.changes[-1]['candidate_trials'], 3)
+        self.assertEqual(optimizer.changes[-1]['render_error_resolution'], 1)
+        self.assertEqual(optimizer.edit_asset.call_args.kwargs['ratio'], (256 / 96, 256 / 96))
+
     def test_disabling_checkpoints_skips_the_project_copy_and_checkpoint_json(self):
         optimizer = self.optimizer
         optimizer.checkpoints = False
