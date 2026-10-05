@@ -43,6 +43,11 @@ its delivered catalog is rendered.
 
 Monster catalog keys that share one SWF stay grouped, so aliases survive.
 
+The SWF parser accepts zero-glyph device-font definitions with or without a
+code-table offset. Such a font contains metadata rather than embedded outlines;
+an unused definition does not prevent conversion. Truncated glyph tables and
+layout records still fail parsing.
+
 ## Profiles
 
 `rendering` is the default and `size` is the explicit size-focused variant. Both

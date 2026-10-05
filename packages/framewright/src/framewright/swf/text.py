@@ -24,7 +24,13 @@ def parse_font(tag: int, body: bytes) -> FontDefinition:
     glyph_count = reader.ui16()
     offset_table = reader.byte_pos
     offsets = [reader.ui32() if wide_offsets else reader.ui16() for _ in range(glyph_count)]
-    code_offset = reader.ui32() if wide_offsets else reader.ui16()
+    # Device fonts may end after NumGlyphs=0: there is no glyph/code table
+    # to locate. Some producers still include CodeTableOffset; parse those
+    # normally, and keep rejecting truncated offsets and layout records.
+    if glyph_count == 0 and not has_layout and reader.byte_pos == len(body):
+        code_offset = 0
+    else:
+        code_offset = reader.ui32() if wide_offsets else reader.ui16()
     code_table = offset_table + code_offset
     if code_table > len(body):
         raise ConversionError(f"Font {character_id} has an invalid code table offset.")
