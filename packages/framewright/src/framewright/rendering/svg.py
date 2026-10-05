@@ -1,8 +1,40 @@
 """SVG path, gradient, and shape-rendering helpers."""
 
+from collections import Counter
+
 from ..core.errors import ConversionError
 from ..core.geometry import IDENTITY, TWIPS_PER_PIXEL, Matrix, fmt
 from ..core.models import FillStyle, Point, Segment, ShapeDefinition
+
+
+def shared_opaque_edges(shape: ShapeDefinition) -> dict[tuple[int, int], list[Segment]]:
+    """Find exact reversed boundaries between opaque solid fills."""
+    owners: dict[Segment, set[int]] = {}
+    for index, edges in shape.fill_segments.items():
+        style = shape.fills[index]
+        if style is None or style.kind != "solid" or style.color is None or style.color.a != 255:
+            continue
+        for edge in edges:
+            owners.setdefault(edge, set()).add(index)
+    shared: dict[tuple[int, int], list[Segment]] = {}
+    for edge, indices in owners.items():
+        for index in sorted(indices):
+            for other in sorted(owners.get(edge.reversed(), ())):
+                if index < other:
+                    shared.setdefault((index, other), []).append(edge)
+    return shared
+
+
+def union_boundary(edges: list[Segment]) -> list[Segment]:
+    """Cancel exact opposite interior edges without filling silhouette holes."""
+    boundary: Counter[Segment] = Counter()
+    for edge in edges:
+        opposite = edge.reversed()
+        if boundary[opposite]:
+            boundary[opposite] -= 1
+        else:
+            boundary[edge] += 1
+    return list(boundary.elements())
 
 
 def shape_svg_body(shape: ShapeDefinition, transform: Matrix, prefix: str) -> str:
@@ -20,6 +52,24 @@ def shape_svg_body(shape: ShapeDefinition, transform: Matrix, prefix: str) -> st
             return f"url(#{gradient_id})", ""
         raise ConversionError(f"Shape {shape.character_id} uses unsupported fill {style.kind}.")
 
+    # Put coverage only beneath the shared boundary, in an adjacent color.
+    # A whole-component base can leak unrelated colors at other boundaries.
+    # Clip each seam underlay to the two fills' union to retain exterior edges
+    # and holes. Two logical pixels cover a raster pixel at fractional edges;
+    # the original fill paths still determine the visible color boundary.
+    for (left, right), edges in sorted(shared_opaque_edges(shape).items()):
+        clip_id = f"{prefix}_seam_{left}_{right}"
+        boundary = union_boundary(shape.fill_segments[left] + shape.fill_segments[right])
+        silhouette = segments_to_path(boundary, close=True)
+        defs.append(f'<clipPath id="{clip_id}"><path d="{silhouette}" fill-rule="evenodd" clip-rule="evenodd"/></clipPath>')
+        style = shape.fills[left]
+        assert style is not None and style.color is not None
+        seam = segments_to_path(edges, close=False)
+        paths.append(
+            f'<g clip-path="url(#{clip_id})"><path d="{seam}" fill="none" '
+            f'stroke="{style.color.hex()}" stroke-width="2" stroke-linecap="butt" '
+            'stroke-linejoin="round"/></g>'
+        )
     for style_index in sorted(shape.fill_segments):
         style = shape.fills[style_index]
         if style is None:

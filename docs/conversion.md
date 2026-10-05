@@ -58,6 +58,12 @@ zero-width and one-twip hairlines. Wider authored strokes retain their widths.
 This minimum is baked into shared symbol artwork; placement transforms and
 downstream texture scaling still scale that artwork.
 
+Touching opaque solid fills receive local coverage beneath exact shared edges
+in SVG symbols, using an adjacent fill color. Each underlay is clipped to the
+two fills' union, retaining silhouette holes and exterior boundaries. Original
+fill paths determine the visible color boundary; translucent and gradient fills
+keep their original paths.
+
 ## Profiles
 
 `rendering` is the default and `size` is the explicit size-focused variant. Both
