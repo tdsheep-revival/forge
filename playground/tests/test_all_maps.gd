@@ -59,7 +59,7 @@ func _run() -> void:
 		check(map._color_composite != null and not map._color_composite is CanvasGroup and not map._map_materials.is_empty(), "Artwork must have color groups without enclosing runtime entities: " + map_id)
 		var stats := map.statistics()
 		check(stats.sprites_visible > 0 and stats.unique_textures > 0, "Map has no visible assets: " + map_id)
-		var text_count := int(map.conversion_diagnostics.get("embedded_text_count", 0))
+		check(not map.conversion_diagnostics.has("embedded_text_count") and not map.conversion_diagnostics.has("embedded_font_count"), "Converted maps must omit text and font output metadata: " + map_id)
 		if map.conversion_diagnostics.is_empty():
 			# The readable manifest is mirrored by `playground sync --with-debug`
 			# only, so the assertions hold just when it is present.
@@ -67,10 +67,11 @@ func _run() -> void:
 			if FileAccess.file_exists(manifest_path):
 				var metadata: Variant = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
 				if metadata is Dictionary:
-					text_count = int(metadata.get("diagnostics", {}).get("embedded_text_count", 0))
+					var diagnostics: Dictionary = metadata.get("diagnostics", {})
+					check(not diagnostics.has("embedded_text_count") and not diagnostics.has("embedded_font_count"), "Readable maps must omit text and font output metadata: " + map_id)
+					for definition: Dictionary in metadata.get("definitions", {}).values():
+						check(definition.get("kind") != "text", "Readable maps must omit text definitions: " + map_id)
 					check(metadata.get("source", {}).get("export") == map_id, "Export selection did not match map ID: " + map_id)
-		if map_id == "mfx1":
-			check(text_count == 4, "mfx1 must retain its four embedded text definitions")
 		if capture_enabled:
 			root.remove_child(map)
 			await _capture_map(map, map_id)
@@ -80,7 +81,7 @@ func _run() -> void:
 		map.queue_free()
 		await process_frame
 	if capture_enabled:
-		check(completed_captures == 38, "Expected native-scale captures for all 38 maps")
+		check(completed_captures == entries.size(), "Expected native-scale captures for every catalog map")
 	var preview_packed := load("res://map_preview.tscn") as PackedScene
 	check(preview_packed != null, "Map playground scene failed to load")
 	if preview_packed:
@@ -88,7 +89,7 @@ func _run() -> void:
 		root.add_child(preview)
 		await process_frame
 		await process_frame
-		check(preview.entries.size() == 38, "Playground did not load every catalog entry")
+		check(preview.entries.size() == entries.size(), "Playground did not load every catalog entry")
 		check(preview.map != null and preview.current_index == 0, "Playground did not select the first ordered map")
 		check(preview.bounds_overlay != null and preview.bounds_overlay.get("bounds") == preview.map.clip_rect, "Playground did not draw MapMc bounds")
 		for index in preview.entries.size():
