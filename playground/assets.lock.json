@@ -1,5 +1,5 @@
 {
-  "aggregate": "d1510d43b8e3f1af80a72d10cb715a378d30edc8b34a519df45c89702b7bbebe",
+  "aggregate": "03be19c0406d5df350819a6b2b79d266d4f6a807d93d6b2ea08a69b00ac0e931",
   "files": {
     "maps/atlases/00033e0f05f8ed32dc28.tres": "418d780c4f31638e8ab380112580f04c258e60f65b011043f3fa7681fed89683",
     "maps/atlases/0008764e57718ba5a014.tres": "44915bd62bd1381149391e2b8c95c26eb0a2a47d5a915831643338e4cc592128",
@@ -1029,137 +1029,137 @@
     "maps/m9C/symbols/095ab9d76cb8a3b19c84.svg": "095ab9d76cb8a3b19c8473a5af52e6785f0b206fcf6e79d9905d9d3507265978",
     "maps/m9C/symbols/e182053a3501c9ae6a77.webp": "74fb05bbc48ba451d5fb16348f8bbead1eddc3a53c7845ca6201db91cf84cbf3",
     "maps/mfx1/map.scn": "7db43383c624d6b7191c691c1830a8a018cab811985472656a374dd5fd48027d",
-    "monsters/H_hual/animation.zip": "3d7663299c68f36e6caec1ed7a53186d13a48b1ebea9d02d4717e12fa1194698",
-    "monsters/abl/animation.zip": "039a15b3024a9961d8c56e69eace8b452bd870fda4e8069f04d5b08d96e9ae1f",
-    "monsters/al/animation.zip": "e7f4e9d02efaf05e454f607803aa52d54f9032a5679e500f23eb4ab0f8336fb0",
-    "monsters/amstl/animation.zip": "b9cab7a46b9fb21d81423878c4021af7ea58876b6b718e6aa91a036b94b27c95",
-    "monsters/baozoul/animation.zip": "ff0bfdc5949bf97b5677509501f6662b97c9849c1bc47839764574f4f6649a33",
-    "monsters/baozul/animation.zip": "9237c10aa94f9805ed11ce5ba3b0b6af011741715407042d6b987a6a232c30d4",
-    "monsters/bdl/animation.zip": "6b691c14b619bdce24d074650cca3e838c2750cd6d797335befe6012d2b1b434",
-    "monsters/bfsl/animation.zip": "ff2eeb7b7145d5e63f35150adad6c5e8c32ade9b1291a36511fc5b75c7735e58",
-    "monsters/bld/animation.zip": "26a54ce12c5c22ebc0ddf6267656f55bf7c6f950bd3533ddc09f2d67518e0617",
-    "monsters/bml/animation.zip": "8f06d97d80372ea5575de057bc2295db8985ec17f4e329a5e3cbdaa532ef6989",
-    "monsters/bnl/animation.zip": "4e0f59e1022afc2473afd99dd64e9b22990fa44c080f5aac28f6e7dae0768cb3",
-    "monsters/bpbm/animation.zip": "4d4e53b4ed88f8417fad5d7bebea7d61cf2e9517485185d7e4a115dac1e7b7b1",
-    "monsters/bsel/animation.zip": "041432a57e299229ce3273e4a4e3be01b5b2ebc809aee26139a8251407a32cbd",
-    "monsters/bygkls/animation.zip": "69c8d649d802b6b09db74365607e22a8a24b24c0b185b592772fc5a6dbf3038f",
-    "monsters/byl1/animation.zip": "6d9bc2e06f0099cffb6b31833fb97dff9e08d844fc5e758a3f549a1de23984db",
-    "monsters/byl2/animation.zip": "d4d0758121b9c9ab6d7b2bd42d8bbe04559d7d806dbad17d94ff14fa31cf240e",
-    "monsters/catalog.zip": "c5fad01c411fbc1517bffdec956c364546cd7cc54f23a5f8eacd07901c9c39f3",
-    "monsters/dahuil/animation.zip": "7721e7925982a36c7bf6eb165a2f7ef4160e6164d18d054ecf448f13ee3db80a",
-    "monsters/daomu1/animation.zip": "331aa9f3e7a08d24ffdedfcd228de6dd5857d404518148daa630feb20cfc4105",
-    "monsters/daomu2/animation.zip": "9822454abf454d36e100ece6b6ca38a663987196167378304da4d5c8ff46ada2",
-    "monsters/daomu3/animation.zip": "5e99b5dccf895851c5b3aef79fc87baa3bc6472824e7cd5b2d7cc036188a32a7",
-    "monsters/daomu4/animation.zip": "b76db00e455b67f7fa696d57fa9372a77975664c34249ce73c99acc01a3d4e6e",
-    "monsters/daomu5/animation.zip": "156ee5fb22082f1d4ae189c79874bf46624fb7b96a36a24d2700e684de868ae5",
-    "monsters/daomu5X/animation.zip": "b0a7bcafc73d2e14494e753d0cc9098f450e2f7a13dc76fa0a1b503e5aa2e5d5",
-    "monsters/daomu6/animation.zip": "bf1c56f7ab8fe37c38b2c071df2f69cffccfe55ae9ac4a28d7923da1fe4b0f9f",
-    "monsters/daomu6X/animation.zip": "b1563df38a3f911c1e41c13d6cf45f1efc6d7c6f424d90cd18fe74657d153498",
-    "monsters/daomu7/animation.zip": "751520fd7c4237f1d5e1d1b355e04c4f4ffbb121e1bc526c923eb55b92d34576",
-    "monsters/daomu8/animation.zip": "30aca34c4edb35e3241b0159c08a0ed99ef3e9e34f1db532d7833cd4033149db",
-    "monsters/dengshenl1/animation.zip": "30643e27c18c1e4f47b2b5798f4110433cc208195733c01b04f1fbd49d41f8f2",
-    "monsters/dengshenl2/animation.zip": "a4733211c46d727a98adfac52c884623248119ab873080c92a210cfd55707473",
-    "monsters/dengshenl3/animation.zip": "de5eab8d8e8f1b2f9a26b296fe53cc27c3cefe0d341b2c48b874d36435c25d31",
-    "monsters/dlbkl/animation.zip": "f74a14af16c84e017444db2483825624eb7343c1550222532ff5395c64ab9ea7",
-    "monsters/dqcyl/animation.zip": "d30e7783273e2d08c08904cce18a5e9154566f389f60a75ef3a0a3081c229c44",
-    "monsters/eljj/animation.zip": "bda8c3af286f1cc833b0492898411be4192ae4de34aec305085e8d058eb46139",
-    "monsters/fashil/animation.zip": "074ef9dbda3dd4e4e6e84404ff519d27ef3236a4745cca455f12ad41f0c2521d",
-    "monsters/fbl/animation.zip": "44c5fd4f8a991a719c0006ecf65a5eee4e1ea941c74fc63b76a7af70943e94e4",
-    "monsters/fcgcs/animation.zip": "bc2ada0b8e4a0c46cc2f1e6a26c8a35f2f286a438df4182f8c714b79bc9a02f7",
-    "monsters/fdl/animation.zip": "52a7358134268d771fb48a5f5a65796b637fe3dcf3b9f398a971b4d2cc25618d",
-    "monsters/feitianl/animation.zip": "daf8bf5676c335d9ca410abdad59f37a8014d6a9f37e47b4f3638f6a3d2f7270",
-    "monsters/feizeil/animation.zip": "7c93864ae78cffa65f7ace37c82eefc19d9890a3ec87c6c8349814d1f5724475",
-    "monsters/flkxd/animation.zip": "8c66faf0cab11478583b3d6c7f5a084f8907908c6b24dc34e433a6cb7e6da615",
-    "monsters/flkxd2/animation.zip": "dba169418bd86e9b57eebab3cf3ba3b08374284513976b27957ea6ae304f0b38",
-    "monsters/fsyjblt/animation.zip": "2856bfa25f08c8747f9cdf9096b82d8774bd0ad33bb0d0a5f2e1babefca72c58",
-    "monsters/fzswr/animation.zip": "cd02f3e34d0b6c888d4ab88ef1e4ad541b38c9b964a6aca3a2030413813cb863",
-    "monsters/glykl/animation.zip": "0c3f08f2216dbf168c19ffbc90905b9aab9db2da54e7e1950eb7402f8daa2cc3",
-    "monsters/gnengl/animation.zip": "80ce92951455b4dacfbe48285a699fcc74f2c6b8f0e26d15f266a4dbaf4e5806",
-    "monsters/gthy/animation.zip": "f3347d4bac2a5eac5c09022c88b2f53998eb1de48f831e1264c4e653b5320925",
-    "monsters/gzl/animation.zip": "42b1bafddbac05b239b1dea1ad0930202f74c4621b025ec3eee59d1cfe6e8e9b",
-    "monsters/hbtjl/animation.zip": "25d433d60c4cb33e2f796d8ae0e953f4303b3fd9b9490b1da006113346a79afe",
-    "monsters/hfel/animation.zip": "c988fb13f8d76acd8243f082479730f1ca426079090465df16b2c8160849a8f1",
-    "monsters/hlbb/animation.zip": "e04d2c7e7f0b78238a7f812e92f46e35cf0f95c88365e96d27798233d3aa284b",
-    "monsters/hlbb1/animation.zip": "ff3e8408a0827682b08b7981046a3cfce47d987dae3a3a5e3dcc1f6c6eedcb4b",
-    "monsters/hlbb2/animation.zip": "33734075068516867bcc835282c110168e19b11f0012e888a2aa239ae2c34f0d",
-    "monsters/huangjinl/animation.zip": "7cd08092ff4190741884530c882e4eae6a9ad9436693aeaf3a07eb92c16e03c0",
-    "monsters/hudunl/animation.zip": "63c57953d69a3f3d21c469ee3a0d7b6eee183c700d7649a6e4d37caf3125afb0",
-    "monsters/hushil/animation.zip": "2c695bfab6f7e37c38725e4a1ff2c3c83e3698415a6dec21188db1646ba6d751",
-    "monsters/hxjjlfr/animation.zip": "4b73a76287b855e8020a70770175c404e3211625fa140efc32139b4f6e9ee567",
-    "monsters/hyy/animation.zip": "0388b11b50a3f02fd4396d0205a363ada13bf9a097c98fad588d8af7564c0afd",
-    "monsters/jiangshil/animation.zip": "83892af14ba8d20ba99cd8986e583d37699e6b534ded9fb9fbcc0306a1c68091",
-    "monsters/jingangl/animation.zip": "181a33816bb6fdd7468e5427d9468c09620fb38ef7ff8a0b40a66b46855bbf9e",
-    "monsters/jkxd/animation.zip": "2ff12276caa35134134e22d5ff2d369cde8ea21bd86b99cf82df4b97e7ddcc8f",
-    "monsters/jkxd2/animation.zip": "830d118c0692b9fe60fc1b8939c54c480aca05f6473f40754cb68f887d7cbca9",
-    "monsters/jslw/animation.zip": "9b557359ac32d56452dc74b78ab4658e7fd218326d3e156a95ba49000663abc2",
-    "monsters/jslw2/animation.zip": "b1d9aec08f8366463156dd6bf36e13c55a59320729afd7ba265895d15cc11fa1",
-    "monsters/jsykld/animation.zip": "6c0f61ad8a9cb95eeb30d11110a5a1663d2f561ad9a5681ce834f00b9b55a4dc",
-    "monsters/jxl/animation.zip": "9d2c79acac79c7175ef4edc70857afc484e762cfbd50847ca7e24679b06158d1",
-    "monsters/kklxd/animation.zip": "1fbac92a7d9e5f9822f03acbf22001feba35f9b25d41750ccb54ebb2970f5d66",
-    "monsters/kklxd2/animation.zip": "cc280302d65bf12156a3f83628cbfb325e8380277dac93f1500718e5f5f370b0",
-    "monsters/kunjiongl/animation.zip": "879c0f7f41f69907e261e32466acad218525bd414dda89be1596d859e3e98c00",
-    "monsters/ldmfd/animation.zip": "4c37db0f8d1edf1bc802a27079b910fdfc11d54392584013887e40f457c45e67",
-    "monsters/ldmfg/animation.zip": "e3a2a0b15c6bef7386ede726983088b5ce3fb628cf7ad1c20c4bc1aa34c77483",
-    "monsters/lieshoul/animation.zip": "1ede1b14f54bcd591bc477774ba1a34ed640b6981d4062bbd99c36952d8ea689",
-    "monsters/lrggl/animation.zip": "72d3b5c92c48af82c1aab87ea92595741e2f8d90db0ce62598ce70fb81e83c34",
-    "monsters/lrggl2/animation.zip": "8c30040a7b0f61616dc8b46c8569281cefe1eeec1b703c73f1385a38ad85fcf3",
-    "monsters/lysme/animation.zip": "88301533d9d7a1e47ebe73a2c750f53248bd532429d11035eeb80b5fbf6e3078",
-    "monsters/lzlm/animation.zip": "89bb921f14173138af84250803a17afa51513a183c58f933371038c5d4880fa5",
-    "monsters/mhxjl/animation.zip": "adb562cd2d1bbeb63e95b0b1f7e6699d883105dbdbc4219a86be8333ef10f42d",
-    "monsters/mssjl/animation.zip": "b87ad1f553d76e48618f79c28886397b52734443b31180b52f85976650e8e906",
-    "monsters/nrzzm/animation.zip": "e07790d6c79a406ac0c1b86b11817cfad60f35d1ae2615e4da08155fc7d61b3f",
-    "monsters/ns/animation.zip": "db349811540fc9753e0c22d5704c5c1282670e6c3328a6782370b81a570b254f",
-    "monsters/pkygl/animation.zip": "a9a12689ffc1e6c536032dc44c6eb7f17034823038e46adba66de0c78a9dfc8e",
-    "monsters/qzxbl/animation.zip": "3325390df1cacbe62fa525897cf6717d4865f807df16a7f179be8959583cdbdb",
-    "monsters/renzhel/animation.zip": "4c9cd51a82ba51e7313ab0f709957207cf0ceda0e0ef8f4bfe7695cd7ab48816",
-    "monsters/sdal/animation.zip": "673a70cfaa922e487890a72544e9b30b0c6f83784a43a6dfc653c8de5abbd7d8",
-    "monsters/sdsl/animation.zip": "de7f2bd5ba6253f2120d8307623fc4d86833c239402a1f8db32775f5d1b0654f",
-    "monsters/sdxhl/animation.zip": "3a40cf9337908de58bb4e84c6c8552b162874f6e1a437fd0f8692a91aa89f93b",
-    "monsters/sdxlw/animation.zip": "327406d69f202923e4c38ecc674c15010b34fa81437eb7c98258f0c83b9bfc0b",
-    "monsters/sdys/animation.zip": "f6f99d06deec5d820e71347caaff87ea32647fff9ee4b2e797080e8b3cff8576",
-    "monsters/shamofeitianl/animation.zip": "9f41446289dcbb4c6e6958c1389920cbd7d7c78decb32bd8c57907a5e1c85d43",
-    "monsters/shamol/animation.zip": "b408af68b26c7d52b1d22aed66705002f567c1e4d95a092cf07b175d264a2b62",
-    "monsters/shanzeil/animation.zip": "b027d8ee6bd0ac03283bfe0762f661b4ed287d7ec9b200bc72c5a7bd0abc2900",
-    "monsters/shentoul/animation.zip": "1681e58b46ca4afcc6f12f5a2e9dc8e5b10904a05f7216f1fe37d0623d237c3c",
-    "monsters/smls/animation.zip": "1df716d7873cd4644a70f479fee5604b118f5ec972417cd9a7c1797bc6d72bb4",
-    "monsters/smssl/animation.zip": "7f48c75050c87e4fc0a4f6cb67c08008129c865decb9b885e5f70494757132ca",
-    "monsters/smzfl/animation.zip": "eaafa5c79130d8c1ee7ad74a36cd723a1e7a0ada19ab0de0a004300ae364323d",
-    "monsters/smzfl2/animation.zip": "79ca074fa50c901392accf5dcfb8be33b66e1bfa63bc15e1767f0cabf174fbab",
-    "monsters/sujiangl/animation.zip": "e3aeb1a0f9677e14b7aa15bb5a2d7bb5d7476fd2e60db1c92c1211fca59b1a25",
-    "monsters/tanhuangl/animation.zip": "4a205a162f157fbfab7722e3859af4e431f42ca61f4983bbcbe4b0d0b5898e34",
-    "monsters/tezhongl/animation.zip": "98cf983f51cc1af3014be5178de8b0073f59885d625a41658e2afef25a58283f",
-    "monsters/tksjblt/animation.zip": "2e8be8912eeedbe9ae951cec881771ac698351a93140556e920182b6a998ce8c",
-    "monsters/tsnm/animation.zip": "42ca0f5622565b1408d81ce0bad12bfea1c90a00a9b4c75bcafa8fdf50fc7ccb",
-    "monsters/tsnm2/animation.zip": "0ca6ecd1a1620eb57bfc28cde3e13f2a3e39d05a4cc07ec74cc27f8e2a8dc12a",
-    "monsters/tufeil/animation.zip": "e01624f359a9642b56cb8e4108af25d174ef75e0cf637acaee4b86bd08aa98b2",
-    "monsters/weisuol/animation.zip": "1929cf034fdea887adfca7120d91cff3f92f85716cd8ef2b6f1dd4ba7b5cb9fc",
-    "monsters/wjxc/animation.zip": "4d14f44d20ded48cb72c4f1723ddab1030802c0b9b938a5c5f0e86fa68793ec8",
-    "monsters/wjxcw/animation.zip": "b6765897ad2c47a375d738e87c80c50ff35e3563f7cbad93a82c963f995a8417",
-    "monsters/wkl/animation.zip": "e18e601bb6b2b32b92d8566ff216b178961256e91b79528cfe0cad21a984d3ea",
-    "monsters/wszm/animation.zip": "61d19ba1ed5a0b53e54cdc4b1d1dbd4780c0b5f4bc199e746734e61b20fc51e1",
-    "monsters/wszm2/animation.zip": "1a235631e073c218f045c030ffb9ebd5a8e4300e1d1b2755085dd20d99e5124e",
-    "monsters/wushil/animation.zip": "e03e0f99dc7a84c60d7d97762b076c47a098e506a7aceae35c2d367dddb5e70b",
-    "monsters/xcwad/animation.zip": "22aa20b5f3676f87233d737df4235512f52e75c8bdff34c9339c3b0d3fe7e0d6",
-    "monsters/xiangpil/animation.zip": "e75afd018749a58d1413bb7fe5b1a23bb630cbace136c437bd2d22bc38f57be6",
-    "monsters/xiaochoul/animation.zip": "06c38ca29e4bdfa7b22dd19663e94ddcea54c4ac854353ad43a1d613b8a87a15",
-    "monsters/xiaohuil/animation.zip": "44eb57af2e433eb6f8e79b81c9f96d7aebbdbe37f1a357699b1f0d2e081a7bc0",
-    "monsters/xiaolangwangl/animation.zip": "7c550a1caf46f2c651d9cb2d8a2f3e0e4185253ec7d10705a405ca4dc7f017e6",
-    "monsters/xiaoliyuqil/animation.zip": "492d31439fb53b99071934b6053e41bad8667e935143b1ed2a8f5eea239225ec",
-    "monsters/xtxl/animation.zip": "07e54052f98f5610cc90d87ec0a5a9a2dc4fd8d2d5b08c4a3c695bef8216b003",
-    "monsters/xxgl_1/animation.zip": "528f83c4cf038fed3a32b52a4ee6d2ed5479ff279f9f3cd536f60e7221f60e74",
-    "monsters/xxlw/animation.zip": "ce95c3646d1ba452b56580dcab1bb2287773e5941880dbaf5f095f4b52f89bc4",
-    "monsters/ybklr/animation.zip": "b73c70fb004b98b7d8413048768207557a04d44bb1c323b73ae4455411c1a101",
-    "monsters/ybklrX/animation.zip": "0efee9d10ad45e1f05df5e295db73b6ae9cac79b67476c34bc0d04c328059908",
-    "monsters/ybklrXX/animation.zip": "2e700d849f35e1c201ff4da8502adcdee53d6f2712ce6a6d32737ad218658088",
-    "monsters/ydmf/animation.zip": "d71b9a4270c036f724042a678c4d5c7e61cfa0177005ce830c66fb69e7e53ad4",
-    "monsters/yll/animation.zip": "1b4a1d24574e5dc56968a5a41cb90ca0ebc45b68d4227905611b77b8eb34eeab",
-    "monsters/ylnw/animation.zip": "7abac91f3119ad036a89c17916dd2435e608f7a7dfd28b6859f17fd5377d346b",
-    "monsters/yzabl/animation.zip": "a656338ccadd5628ebfa7da4658d05065e609b496006e38f89ce480642c8dd3d",
-    "monsters/zbjk/animation.zip": "b5c272588db0d6ead158ae4c30f7ba80371f0ab3989165c376348f29fcca0d8f",
-    "monsters/zbjkX/animation.zip": "b92549c6822c61c59317bc658e67cd1718673d312777505919a8dcc9bbb2a570",
-    "monsters/zblw/animation.zip": "398562c32fbf1068f787b27362d7a2c90cbc9d9c574048ad395b5f7927b498f0",
-    "monsters/zibaol/animation.zip": "6acd3a119dfec9fcf0a44e15e10813177cfcba5276b476db73b0985ace73399d",
-    "monsters/zjylc/animation.zip": "d53a82ed379bac6fa2919d87f0c4906b505287939b65821ca1177fd006f1ac2c",
+    "monsters/H_hual/animation.zip": "031b4049647051ea08dbc331434229f87b6c0399181ae06e0d4e02f2efda2db5",
+    "monsters/abl/animation.zip": "2c4855da62c5fe501f345e1bd1e537b0be9697e65ecca0cb364730feef94546a",
+    "monsters/al/animation.zip": "7b91e16e1b8d860ce2e27c894c12d573bc798881996f59226293d688a14aa6c5",
+    "monsters/amstl/animation.zip": "cb91682d6f4915e1134fb527443255c1ea31547415d947ade894abaeafed1929",
+    "monsters/baozoul/animation.zip": "d51c34db1b0718363c7eb9605107c5c1ab86cc9ce37f535eb6f0e4e6fce795a2",
+    "monsters/baozul/animation.zip": "0c2a99178ad0ac8e54de926500f67787c54e022b8ffc8dc688662bea25445a7f",
+    "monsters/bdl/animation.zip": "13e92d617b30844c4a4c1f18bd22253dce583f5d3e3d3b57f7f7fd7f711d0efe",
+    "monsters/bfsl/animation.zip": "9ea0b1f2ed4d9915579ce5259ae1c59a8f372a8994c3bd9bad4b9795949fb9e8",
+    "monsters/bld/animation.zip": "7f99155df9b0dfc1d1e3554a9d74365a7fe0977d87e173fe23dd0ef994d7ddbd",
+    "monsters/bml/animation.zip": "e3c2419d6a09a679ab879b74e3900c083d483e29537c980374f6c4df690b5f09",
+    "monsters/bnl/animation.zip": "ac9661ead6db2b1da70d5aab98a885c5b24d908cf0d2f58066665419d230761c",
+    "monsters/bpbm/animation.zip": "ececeeae57696e15edec8b82e0253d77dcd3cf17113a5c9603ac47b8285033be",
+    "monsters/bsel/animation.zip": "48866a0129a61a359f8ff65567db8fc5308041fd5b3b5c6efefa4a63a114f5d2",
+    "monsters/bygkls/animation.zip": "3f68184b2d8f9e39fc45a5f64f40fb4d9d781263cccbd044b4d3e344778110a3",
+    "monsters/byl1/animation.zip": "1c914fdca258660c461714257c09ed895196baea049224aad5e0e3ba63e4b2e8",
+    "monsters/byl2/animation.zip": "050bb2a0e573cce00682d8d52ff1a505e81ea18332320a2a9f7743f667f19986",
+    "monsters/catalog.zip": "51c22497b2433373cb2a389e176061d4471482ce4966e60e5d184e7fc1259537",
+    "monsters/dahuil/animation.zip": "73d167bf6e06487f0f52a4b2cbad03bcb79643dfcda504c3caa1a8c31973e732",
+    "monsters/daomu1/animation.zip": "4f344c815ea83ed39c5313ba9e09b0482e745876421e4656e65a65e091c985c8",
+    "monsters/daomu2/animation.zip": "dfaa7b5b56a20de98c0a01fa0c288d9d33c3ecb9963cb04255ef5e8b47b12bae",
+    "monsters/daomu3/animation.zip": "4750ef9223347bbdf3ee06a076ea0203fdf2c53c073877777c64a4cd44559ea3",
+    "monsters/daomu4/animation.zip": "64a38505fdbacbc0a06fe1447a4cf9e756705a429c67f4310fc6fa995c5785ab",
+    "monsters/daomu5/animation.zip": "db9a41af2781b9ca76a961c194645d5efe7b5c1b6efbbddb593566fb4a05285c",
+    "monsters/daomu5X/animation.zip": "14bb14b098a132c1e1906c2211c9ed62db8da883f22e1e8895c9e58e78998691",
+    "monsters/daomu6/animation.zip": "2e16a9891668c601e9a1784958076aee9adfaf6effd31b291c4a3a38c4402cd3",
+    "monsters/daomu6X/animation.zip": "73390854f42777c212106ba92443fcf09e2efdfd4bc6b1936a74082763bf2277",
+    "monsters/daomu7/animation.zip": "c60468e1c83c876ef800d02d6cefa708393337d4b5dfb286afc5a95b9d38ca01",
+    "monsters/daomu8/animation.zip": "68100e4ebdc7358d1225307972dc31ce65a3314cfd41f1e29a7d50eb17ec9100",
+    "monsters/dengshenl1/animation.zip": "e889e04a2f8aa62129dcb68fdedf4c80dcce6ac4f33f892fd14c5443305ebdf9",
+    "monsters/dengshenl2/animation.zip": "0fb386cd4e685cf2875761af03dff58db2de259bb6fb2bdb94f17ce8e4f3b32d",
+    "monsters/dengshenl3/animation.zip": "120d8dc5cf0537783bf54ed3c806e96954a7f1cc09bdc995c922d18bb8d26b1b",
+    "monsters/dlbkl/animation.zip": "98dcafb587c10400d7d38e2a1981d98431d927f0893c436d3100d96470ceca0e",
+    "monsters/dqcyl/animation.zip": "f43e521cf31c8b1c3166be91eec0bbc161e8b7b94563324f57264ccc13d0523c",
+    "monsters/eljj/animation.zip": "4ce0d634aa189917ada0826e2e3b2e57d1f781613f150ae2dbc479f7fb5b633d",
+    "monsters/fashil/animation.zip": "f5f7e395f6854eb0ab2d4de3de5bad06aa9210429a2ab5e363def7b2584ff0db",
+    "monsters/fbl/animation.zip": "3658bc83af8dd7cbc7d3f62816ac17319253d8642f763d53c2f3790ffd151511",
+    "monsters/fcgcs/animation.zip": "7bd7a7dfa5fd36a075a7433be055baf266a5585f300fcaa837332c814e6e2ef4",
+    "monsters/fdl/animation.zip": "fc64e2424f442b495d9cecca7e1f1b453120253efb798a62b6036d829058c9d5",
+    "monsters/feitianl/animation.zip": "a997d51718ac5b50cf996ea3c12f88247022ea3c877d93dda0458ea4f81df8a8",
+    "monsters/feizeil/animation.zip": "d095ab796a562cadd454e530d40d59f2235b0076e6ec024cb36080c82dc995b1",
+    "monsters/flkxd/animation.zip": "c0cb642635e428299e6bcc449c45cc48875539b93b729571bcba4b19c95199ce",
+    "monsters/flkxd2/animation.zip": "05479966246889d3130d45b976c49f13be0f1cf0fe27ed18f59ebea9b488f7df",
+    "monsters/fsyjblt/animation.zip": "33639502e13f908b63cf47b27015f0f726c28aad81d715091b33ce672789493e",
+    "monsters/fzswr/animation.zip": "5ddaf409b6a8a6d1f5d1f64b460f570daed20f0f1121bc0dc02727eed42f9532",
+    "monsters/glykl/animation.zip": "4b8ad7c24669855b6969202927cce8990c6c2a40db9a56a0587ce4404261f2eb",
+    "monsters/gnengl/animation.zip": "f0dd0937115f221c4c00a460bea3f411cb8d684d70d11fed84b2254270cb752f",
+    "monsters/gthy/animation.zip": "3b7c51fafa8887b9c332813c3d2579e65121e69bf3ecb3e4081423d13685799a",
+    "monsters/gzl/animation.zip": "634d2b068fbcb9f0a7468b4ef9b0d5f525178291f074f9c6143f880806fc5329",
+    "monsters/hbtjl/animation.zip": "f20976a5657a82a1f1dce5e5f936bcf0b88bacd79b978f8a5be60a628857a816",
+    "monsters/hfel/animation.zip": "31fed46eb7d28c340c14a2c1ac2d651230ab6757e99af9e25679fbf5a74f5eab",
+    "monsters/hlbb/animation.zip": "19c5c05cc2b96d2a1268572e8464216d6de4e27a851ebafdc0f37941f547a8a2",
+    "monsters/hlbb1/animation.zip": "2ac80c7daacc6007b7fead37e97d0c7f9c7da4947f9e6dfde138e6c56c3fe704",
+    "monsters/hlbb2/animation.zip": "103d061a1221a34e0518abb43e6fe3ed066257695ec7aabdf9f7bf2da1ac6c67",
+    "monsters/huangjinl/animation.zip": "0351362d2bb903db456e982f95c0b878889e75ca19d7f90af7c5c32e0aa44708",
+    "monsters/hudunl/animation.zip": "5cb0293b388e3ca5340d1272f089be90d9fcb6edc72a2edf137b0d2531391cde",
+    "monsters/hushil/animation.zip": "6698a9ed0411e2f8539e475fd0e625fa3ddfaa1cd1a1feec8fdab44ee0bcbcc2",
+    "monsters/hxjjlfr/animation.zip": "a3912adc37dcc194abac4a3b4b3fb7e6657b752e9e07ae6b61a221b165d21987",
+    "monsters/hyy/animation.zip": "9c51104ed0922dd5ae593db603f575ed6aef3314f6b84bcf99a7831b45e495ab",
+    "monsters/jiangshil/animation.zip": "3bd9225c577bbc59782e377290a67daf336f6f03ff7dc726f25a909f4fcf419b",
+    "monsters/jingangl/animation.zip": "ce6aedb9f57282738e4b306f6311b4fd63f5bc338bd9cb1bdf4f0d2c77f3101a",
+    "monsters/jkxd/animation.zip": "03e20676bb91e2825915654a59f28f380f5ccd7979d1bc5fc9e132b93658633e",
+    "monsters/jkxd2/animation.zip": "18976e75ed6027cc35d47cfe1253a7e4153401424eaaa35f759f0af2a5ccbf45",
+    "monsters/jslw/animation.zip": "d55e27a1b9260a41d3181da25fe0f1e7750b7d969034d85ab7637e3b1078a706",
+    "monsters/jslw2/animation.zip": "1538f12ee8e731751262a2ae5e0fe9982c47c08a8f2ce4021646c75fd9a572cd",
+    "monsters/jsykld/animation.zip": "19e31e2e0598cb7049bf4cf827408bf0000ef9c67ef1ea7008ff5267c7b31f1a",
+    "monsters/jxl/animation.zip": "8c49585fae1ddfeabba45c19eac6f4d711be8ef979c7ea49a5c5dd38832bf6bb",
+    "monsters/kklxd/animation.zip": "656800365edb99a7d97b8c4034ec4b604db2da6b0915342b6984b3f56fe4f045",
+    "monsters/kklxd2/animation.zip": "9e5f9e194ed87da742787111eb9711433457dba4f40edd013fdcc8b06135b83d",
+    "monsters/kunjiongl/animation.zip": "5cd47870c3c95d7257f3dcf6cbb4001a1c0f61dd2bfa75b21a47f51e01c8fbe3",
+    "monsters/ldmfd/animation.zip": "b336db6109855abea9dbebb67b405a1848d8d616464cc05bc16ef489545bb1eb",
+    "monsters/ldmfg/animation.zip": "039cfa6b07c90bfa69c997bea64f6c6a40b063bdc585cb895ccbc295aa18bcd1",
+    "monsters/lieshoul/animation.zip": "e855b256ccb5766c4addec9fb69dc760bb2aac34c99f1687853151923df80fec",
+    "monsters/lrggl/animation.zip": "5b1b7039798955df92603bb82297a098f2ed0d79302382ab040e5ab287bbd9d7",
+    "monsters/lrggl2/animation.zip": "0e6a64800a64b6b98a7660a06e81a04f61508b1451fcdd87e03dbfa8ef5bc980",
+    "monsters/lysme/animation.zip": "fca47d4499d8a516036b00fe82c3a5e641d6fa084cb9559e7e54a9c7f98303c4",
+    "monsters/lzlm/animation.zip": "552634cd778757191b3d49ed5a76d4e1d719716e07a9424f3c88170e5675c6fc",
+    "monsters/mhxjl/animation.zip": "33c880d4b23ceb8c5c07d32ba39db6e80f954e4ea6800a0cd22652295efe6f4c",
+    "monsters/mssjl/animation.zip": "f75f245f7177b6e62a7f80c2312f081d149c2a4949a6671adbe3221f26932d6b",
+    "monsters/nrzzm/animation.zip": "a1c1f1204fce6865105cc3e746835d2dba71cce093b137382000d2095be99d8f",
+    "monsters/ns/animation.zip": "11cd6d2ad2c5a011633c4220cf562325ae37103b9f9dbbb774ae330689194125",
+    "monsters/pkygl/animation.zip": "c27e4a98ee5040c9f091df1ab3b3b23bef5aff783c25db95fe4157fe8f80a787",
+    "monsters/qzxbl/animation.zip": "99f0a3578034bb784c9f79f7d9e39b0ca45f352a8e07bd2ed2ec95a92e0dbb6d",
+    "monsters/renzhel/animation.zip": "7f0f36c787a97d5221d3411f9d9ee61107ff709e88bec133bc9959203d99b649",
+    "monsters/sdal/animation.zip": "4d4ad0f048e49b0a283e391e0feccf5cc63c3e938a1a638708ec512032e2b605",
+    "monsters/sdsl/animation.zip": "b6dbb619026eea1bc15089abb98a0236a8f00b74174148fc5536b53888cf40ec",
+    "monsters/sdxhl/animation.zip": "9dcb9720eb503cdfdc626a71515db7ec74fb92f44e9850d480116ca432bb02b6",
+    "monsters/sdxlw/animation.zip": "ff88ba4ce3b903ed5f2bf7a6a42f4f47f1a71a4b44d88da67893c5de87c78977",
+    "monsters/sdys/animation.zip": "fae52143a1e77514baef869310edbeccd9b38c4a5735106c1e1c0668ebf2a946",
+    "monsters/shamofeitianl/animation.zip": "56cf807a41c726d88f6a8174a64153b0b7682b12d17dbcf42333152aa8784659",
+    "monsters/shamol/animation.zip": "f8cfeaca3d4c63bb802b089757c91bc4ac20fb94b62613116c126f5e8a6e377d",
+    "monsters/shanzeil/animation.zip": "27d149ac3ac02aded2da660eef2aaa545ba216a853dbbae3767606f66017b2e8",
+    "monsters/shentoul/animation.zip": "cd03e4dc34845ee6909d4234b74005959289147fb7d6636087d36cbf06082eeb",
+    "monsters/smls/animation.zip": "f519161b15eaed740a2ec86bc9ece86aa9d19658986a0f662609eb54d2359608",
+    "monsters/smssl/animation.zip": "4ca754d601628b321a728f2a48946e37a9f971c41c0eb18ca48afdf301a722d9",
+    "monsters/smzfl/animation.zip": "7d011425065e6448070c52e7f24f0357c32cbc9d09f1de021a8b24413ad4e9a5",
+    "monsters/smzfl2/animation.zip": "97e7cb709219a13cb5d602f407d34e8b1886d6bf8e671ce21d6f9b91346010c8",
+    "monsters/sujiangl/animation.zip": "a37fb49dffebdbbb42bfb1dc1845914c99e0ff939817b436efeb52f47d30981f",
+    "monsters/tanhuangl/animation.zip": "67d5e4dcec13ea42a3656aece78a0be955186b1a005978965a9d56e5c35a0079",
+    "monsters/tezhongl/animation.zip": "00c75bd86ba98c05435ea20a901334c5779162d5be5903f8af520ffbc23f1b36",
+    "monsters/tksjblt/animation.zip": "3df09be014545f5c3ab0a76bcf6024301042d98369e1d28d6691b8cb51eedb69",
+    "monsters/tsnm/animation.zip": "c02db787b638be6d54f0468d0126a0b5b2ec5bf2dd42efdcb1496f1ab88448f2",
+    "monsters/tsnm2/animation.zip": "b30d9ef34ecf326dcf5c95a34939f649be4f7582ba1a6aacc195203d566b49c3",
+    "monsters/tufeil/animation.zip": "01c7068cdfa1100387bebcf8239fe5399e085dd113bbc971da6e4b464f94a983",
+    "monsters/weisuol/animation.zip": "53daad8c4de80c67a066374d442c98d8efbd82798cd42618a12389fc56be80e7",
+    "monsters/wjxc/animation.zip": "2c9ee1be860022d5a6c03f151da87fc1ac6783c63e2a6e9859250f1afe3c2d2d",
+    "monsters/wjxcw/animation.zip": "5b0bb2f07b2cfe3530f9ff8a9a2a157e7d04bf5439688e4cf7c732558636e182",
+    "monsters/wkl/animation.zip": "fe621fdb72186358c9d9e9df855245a9796175175a7ec5b28372329ce85ae84c",
+    "monsters/wszm/animation.zip": "042687ea3bd6f193ff9ec924d5fe0c27fb16c7e211dad8fab3ac86f3076e601f",
+    "monsters/wszm2/animation.zip": "8deeced8a2ddae77a50e670942b49a7600f9e3ff5d4a3d88ba41a0dca81c174d",
+    "monsters/wushil/animation.zip": "0ba33e02759b5d3893e2784e8c74c333206920c87cd06facd7967107b10db305",
+    "monsters/xcwad/animation.zip": "013912c031b159adc7ab09e7f5897a12fbc6dce59b4d5d8df26e80772d68d3e1",
+    "monsters/xiangpil/animation.zip": "b923b36967fd22e811529dc014bfb94d96e4da378b9bf0a1372c99a7232aa9b8",
+    "monsters/xiaochoul/animation.zip": "2d06e8a0f2112447089e3bc1487f79728c726c2c15bbe184dccbb2283ef97ce3",
+    "monsters/xiaohuil/animation.zip": "4eae4de776dc5763ccd260da37fbcef7782cc640a36df9e1d07dcefef8d93b54",
+    "monsters/xiaolangwangl/animation.zip": "39b79e75aaebb7768f54cb3e67c8d6e167621fb668fb48a421fd7d7affd2ea40",
+    "monsters/xiaoliyuqil/animation.zip": "2c85b480500bbb7b551b58b26ead0a4899cd3cd86c4684804af8d2250897436b",
+    "monsters/xtxl/animation.zip": "d2c5d8999e6d8eee1dd824bcb9313143eec727d4f3eb14b6cc296a3c3d3a9c71",
+    "monsters/xxgl_1/animation.zip": "b6e125c885166125a9678cc6c9abb4d504c23facbb449dea21ed82280c506e84",
+    "monsters/xxlw/animation.zip": "004ad66281f7e9e7fa34b53e47e480d32e2b9df8de4b83570c7d32021f47d9ab",
+    "monsters/ybklr/animation.zip": "9edca09710f24b24bd3e07e6e02aafd91103cd4225aaef82caeccfe3021acf73",
+    "monsters/ybklrX/animation.zip": "802eb4be0e7663bf0ac956d8a49d55d4a3cfe2d56d19c9c2ebf029d470bcd753",
+    "monsters/ybklrXX/animation.zip": "1467972eff58772acc941197782d0db2c7e5d898e4ccc3cb42bfcd79a58c1ad5",
+    "monsters/ydmf/animation.zip": "13330ef9a52cc9d45b1e1e2c44e2a9b15bb8229f82978569edbe9e46da632c58",
+    "monsters/yll/animation.zip": "7e4fc2c854c7991ecaef8e3fa51483aac2b927722a414be469da75dd00904dc3",
+    "monsters/ylnw/animation.zip": "8216f423158532bbe3bdd031c753f6f9ec3dc7342a38c83d09d4019cd9ed9fe2",
+    "monsters/yzabl/animation.zip": "f82a74e1ea17f8d522c1f8317214ed77efc484dbda231c6426e20973604a1f93",
+    "monsters/zbjk/animation.zip": "7a47232d47c3cfdeb74abfba3fde28a6e619ca17f8400b8704552317d9be149c",
+    "monsters/zbjkX/animation.zip": "e42c7aebd292ece70382d95c6a066a88801f61dc483694169c31ef7b8e1fc0eb",
+    "monsters/zblw/animation.zip": "e842b13642adea60507036917c6b02802798ce89fc8b33bd32570de65e53b31c",
+    "monsters/zibaol/animation.zip": "98d49ce599a35fc3abd68ded19e1f2b528333e5b7c92e9c9bb79e0fe7b89a53e",
+    "monsters/zjylc/animation.zip": "1d50dabeee69287d13699a170a3c9ecb4e3577ee35b45e4c5092de158c0b4266",
     "scripts/flash_adjust_color.gd": "44ae2ad1dde753387bae6f70ba75166945dc28522dab462cfb068963ddff6835",
     "scripts/flash_adjust_color.gd.uid": "cedd3871a9ee16466bc3c244afce80eea8c8b3b50b4dda3bbf32aed4629ddf0d",
     "scripts/map_scene_2d.gd": "3c0b48043bfbc2e08785af849091b7941ce023460187e68601ed529eccfc0d83",
@@ -2508,1440 +2508,1440 @@
       "resource": "mfx1"
     },
     {
-      "artwork_fingerprint": "11bce183b6a65593eb2bbc4bd7a478602801ddfcd903e9326b9b771234f0f93e",
-      "build_fingerprint": "ada433f8745354068dbed2e4f0d614b7454e0e4d2b9cc380a21d8e5099cdad9b",
+      "artwork_fingerprint": "e3d14da770da56503aa6e852bb248f23b066a3948a89fa746999049d7042508d",
+      "build_fingerprint": "e53405d3855e67da947503019b71392eb2bf015f12ee12d9fad7eb7c4450b090",
       "consumed": {
         "swf": "508d42b382d85fb54d6d0e8ba9bda7e9d4d90ef8618941873cd31035c75bcda2"
       },
-      "delivery_hash": "688804b31685f155df49207b978e30b44424183005010e313d21b110360528b8",
+      "delivery_hash": "c00a4a354f5ff2efe330598f0e49034d05dc4cb6ebb2e62aab4d3fb6cc1cd15a",
       "manifest_hash": "a9eb807ce5e23697e1ae4c3d59a4a62849b40b526bf4de06a85fa500aa86bd8a",
       "recipe": "monsters",
       "resource": "H_hual"
     },
     {
-      "artwork_fingerprint": "12679f26367f8f9d0aa4c6bea7c8ca969e476760bc5ee31b04318b62ddf70a3c",
-      "build_fingerprint": "d9bbd95202b518037e4355d6e0903cb92f5ac5e92b4f73f6ad42ab423f974b29",
+      "artwork_fingerprint": "840d75fb29acb000d2a5cd47e508036a8879e2939c722174460db930f598a487",
+      "build_fingerprint": "a6a3fa78a6d86680358cc5f6cb74adedfa2514e86fb003157a0abab10071c064",
       "consumed": {},
-      "delivery_hash": "393c5bd7f774bcb2da8d501bc1412f3313f355c3ccf73ab12911d481d589f67a",
-      "manifest_hash": "393c5bd7f774bcb2da8d501bc1412f3313f355c3ccf73ab12911d481d589f67a",
+      "delivery_hash": "b2e8b4e3e3d6c28be28f0bec018a5f64330c98b278806bbb1a78c6b715a0a931",
+      "manifest_hash": "b2e8b4e3e3d6c28be28f0bec018a5f64330c98b278806bbb1a78c6b715a0a931",
       "recipe": "monsters",
       "resource": "_catalog"
     },
     {
-      "artwork_fingerprint": "f5eadb5644775926b24222a931c9e70e2f3caf36110a57a3e84d0c6305e7e568",
-      "build_fingerprint": "4567ae1d157bdaa7423a5b8539c5b5053c0449e8381bca6ebdd7a68124c3ecbb",
+      "artwork_fingerprint": "5a87ce41c54b101d042f14fab81169a94d4c457f53c64eb6304fa4e9c8074f45",
+      "build_fingerprint": "dae9293c5bf8e226251e2531cb71ebd8075eaa23f9e54b04c45eac35c38e9da7",
       "consumed": {
         "swf": "da0ee3b1d8e6b1ffae85901b75fd38f84bda67728001cfccbfb332b2b6d724ed"
       },
-      "delivery_hash": "3ff9b3a1379ac71e9e29045df21e4b83a07f0776a08a576485c77928f1ad982f",
+      "delivery_hash": "3e5f618937aad4fccc806b88878f0a521bd14a9c12ad5bc7ffaecc63e15ad918",
       "manifest_hash": "34cf8bfdc5b1a55cbae993afca3b6aab32c74d2dadac24b9d9d8b43313d0ad28",
       "recipe": "monsters",
       "resource": "abl"
     },
     {
-      "artwork_fingerprint": "d8e2318125a8d8427f869429aed48bfa92f9e314086d0adf0388d1a658b14101",
-      "build_fingerprint": "0ee7b55271b4cb7df32c3a3402105a8f02431d06cc5859d7785b7e1cbe503d4b",
+      "artwork_fingerprint": "ce1cac33d3b3fdf6abc4b90125823910c6b78c4971f32b26395c851fe99c86c1",
+      "build_fingerprint": "e6cd383ba093728ab8d56d9d2a6f9d2f3eab6134bb52c28a0893f8c96deb0f74",
       "consumed": {
         "swf": "84c710d0f1f3c95f9a5350e4ca76dee15cb068e82900d7c8837418d725bf2297"
       },
-      "delivery_hash": "274721f52f08dca235bc3ca0fb12772c9d4426405e60d49097a541b83d4ce5da",
+      "delivery_hash": "d4b53f5d6bd709a3843b6522725881ffd4b0eab2a8297ff61ec7f5bc99be64fc",
       "manifest_hash": "670fc285ff9e275a15785690a742018e8de60cf92e4a0d576d63d1ab5748cc77",
       "recipe": "monsters",
       "resource": "al"
     },
     {
-      "artwork_fingerprint": "d63d2ee9b7eb78bab38b09260da228d071de06ffe3c6fee592d3d4e77c5f2c91",
-      "build_fingerprint": "4277e908127b046465d000eb24fe00bf295265fbe420967ce019bdbd556df041",
+      "artwork_fingerprint": "e708478b9e9e3266bb55c0700e271538864c7560200a16535d84064741d51114",
+      "build_fingerprint": "599f0e3edd8620683f477d82a2a1dc35b77244306c7455ee827831b137b24851",
       "consumed": {
         "swf": "983f28644f5349624055abd6e6a80cfaee31bef60a397e278189ca83367dae4b"
       },
-      "delivery_hash": "a75ad0c550af6a6847f0b30b7261c0c477091c5c1244610def365de2cbca2a23",
+      "delivery_hash": "60cb644ce9986beebbfd25d408fcebfb3f1a581d4c3ca83bdc06c644961ffa10",
       "manifest_hash": "5e3f0a0ecbc72da60c6d73da01aedb587a2db29b89000e4de97ee93e62e235b2",
       "recipe": "monsters",
       "resource": "amstl"
     },
     {
-      "artwork_fingerprint": "4e3fefa0e363dffcdfe0ac8c8d0ebd71fc6f445f897344cd41d7614151f7a1e9",
-      "build_fingerprint": "b08f64c5ce3880a995e2b56b4a1cf9ff5da7bfef09a02d3757e9e045d01ffe9d",
+      "artwork_fingerprint": "b917a8db4ddec28aff80a0c9878b9f18b9e1c59c755a45d0f91d5eb58fa5e42c",
+      "build_fingerprint": "7e4f68f8e7570ccc4fcabcb2a2752609145321c4e5fe02018560a8a3792c25ee",
       "consumed": {
         "swf": "747922793c7250bd29243310a5fd4d49336568150f3ca5a5e00f82294ba75a57"
       },
-      "delivery_hash": "7e01c8f26480ac3bc80569d7206ac7a95a97f5b9982a1401147e4a89888128f5",
+      "delivery_hash": "2efe2e6e0bd7ababf2f0ae8cfbc75f4e7e091f019c95862eabaa842c2e4857ec",
       "manifest_hash": "96724263df086a7c3f2c3b3c0c7708d39c71ceaba0503ce9e97333eefd43694a",
       "recipe": "monsters",
       "resource": "baozoul"
     },
     {
-      "artwork_fingerprint": "8c08432a6dffc5316f6f91359e0d66f1bdc05ea0e174b7404316314e53f684cc",
-      "build_fingerprint": "8239a7f98389dc0eabcd71f74e3b15f69e45e4ec387c466a0bd68895b1d3a437",
+      "artwork_fingerprint": "d81025f030eb29fd9303d1a69075e9de845a744a8977cc8fc4cd6288101ea69c",
+      "build_fingerprint": "2a6c84c5a09cd20ae936c42f8fa0857fae7507a1fe5dfd5ee0f2a0dc863203c2",
       "consumed": {
         "swf": "50cd025a3d81e0f1f15122b9a8885bdfc447b27e4141e242c37b911a4b49c6c6"
       },
-      "delivery_hash": "33ae75d787f7c67d29e3cf1c6a819fb3f06d0e8651233cc122e380f544cb4985",
+      "delivery_hash": "b7625120cd74436343cf1d38a9d2fda9e1f8a25e88a388559e437b4fa2300f2d",
       "manifest_hash": "f645ade5d055b2abfe620b477ad6743b3a58787800b5337bd4ae3772688dadcd",
       "recipe": "monsters",
       "resource": "baozul"
     },
     {
-      "artwork_fingerprint": "5b940bb8de90f31f8d273a26f6d0af7b6751fa9f40a1bee14d3f8fdb41f412ce",
-      "build_fingerprint": "b409e5c1323591f983bede9e83d819dbf5f48d412741ddc220f059e216f6d231",
+      "artwork_fingerprint": "b9ab95e885437cdad59a3ca9fa17ce30ab311ea9a21bba9b773f702698b50459",
+      "build_fingerprint": "7c9aaa40cb44540eafb7326706c952bd8e5bc71a9dea903dd9186e14f6bb37a7",
       "consumed": {
         "swf": "ba24c5959f19daed4dcf69f38a0dcb749c30875b3c1de8f26b579efe570fdb76"
       },
-      "delivery_hash": "375d5534ec0c20681dd470084ffa7fc389ddcb19627b763e6217142b25208d28",
+      "delivery_hash": "06bab99e943b789d3c1917dc64ef2b119301e053d5a52675b1a4febb9a9d9f94",
       "manifest_hash": "08be5b07883b8edc31d28fe3824e042379b4ea1b8679527bf68fb71cb0891cac",
       "recipe": "monsters",
       "resource": "bdl"
     },
     {
-      "artwork_fingerprint": "096455a5862c75a9f33eebbd6dc20b00a747a57ddda16ace4f413eb696f859c4",
-      "build_fingerprint": "910a01161705dabb662ca812fa05ed7d3646e06f17742f8deb11015e0f559e40",
+      "artwork_fingerprint": "e9023083bcc35aeba2d1c91e66654cced73ed82281b09793563db56d6b3fa348",
+      "build_fingerprint": "14c912375e741e951e3b3b6b903ba943a34c22569b54d4f793e9334abe1e8a69",
       "consumed": {
         "swf": "0936e6965e694345150dd736445823937508d7cf6d864bd1a63a0fbe16df7215"
       },
-      "delivery_hash": "6c7583a4eaf60016c7ee64ff639fdc9cac4af0d06bed24f59d9bf2f46cb70cab",
+      "delivery_hash": "43436fe05f5774fc9a8b943942460b79ce3de89521bb59795716b0d780128be1",
       "manifest_hash": "c6a61d0b8fa2c208e779193e03f0086a53f4951c0d765ced898335d1228d9a0b",
       "recipe": "monsters",
       "resource": "bfsl"
     },
     {
-      "artwork_fingerprint": "620a01fa0b1a5ae0eb5e7ad1ebcf3745c0c7b8722fc52d053a011497bbe44266",
-      "build_fingerprint": "494b794871785a6f32d4328433da3834845c633c0de8206d1929b82a79056c17",
+      "artwork_fingerprint": "621c25142b9b096218149ef88303cf6cee7f47e345d96a9e865060aee1b127b7",
+      "build_fingerprint": "2f20a1ada107c14c41d401ebc98355e5c0caf6b79935a67eceb0d5e954406c16",
       "consumed": {
         "swf": "c6374557a4427df72928009f46835ad00608a3d5d904934d5ca6b648cc8a35f6"
       },
-      "delivery_hash": "725af50adbf7ae034d95dfc2a92d6552422d83012be38821ec14bb13664b9b9a",
+      "delivery_hash": "ec89608b450871456aa98900874824d0776393020517b9713d8b2056dd042c2c",
       "manifest_hash": "5d96d6fb08e8b399e3cb15e31aae045d2525601f96420c46a7ebd180437a5c2c",
       "recipe": "monsters",
       "resource": "bld"
     },
     {
-      "artwork_fingerprint": "9c22712ead3c122c9e9ca1a9667ca3ab3f8c3538568f3c8d06fb6fcaf3589ebd",
-      "build_fingerprint": "8525f7ca5ab7e8d04eb2d70133e73e34d71f0825a7e499567d19a8a748fd54a4",
+      "artwork_fingerprint": "35ab13efdf22ba56e03b8c966c5fc0da4d443609908ac69ec83f6a772183b767",
+      "build_fingerprint": "ca2a3af6613819457a9ef32bfcd71883130e08b62118074a1a2b9436f1fc325a",
       "consumed": {
         "swf": "a05c6210ae3e977bbfbfc6d1d262836c2f59663a63b48d50517b993e9b6879a3"
       },
-      "delivery_hash": "08ca32322745fe31ba649b58d5124766bcd05a4e7a2da99294825125c84b6d0a",
+      "delivery_hash": "a340e0cc97f6e20d4b9c52fa6d525a23b3039d09b8fa9f2cd2735a214b415616",
       "manifest_hash": "f081821bcd6bab322bdb03bc34541cce6b60e259132f692a33ea642e7d5dd0aa",
       "recipe": "monsters",
       "resource": "bml"
     },
     {
-      "artwork_fingerprint": "37392298038e3b3b165d8a7d6cb38ca2e8f249af850b50393e0d4ca7c05ba643",
-      "build_fingerprint": "0f748d116ddf74c2285e306a624b0d8c52eea0fbe22a7b8149d458061a157d9e",
+      "artwork_fingerprint": "e989702b946aa985b6a208461aa02e0f10b45a592f4455dc14e7c448d7d22ca0",
+      "build_fingerprint": "d2464869a214c5c5996919ac8ded428915f97728fa40b0bb6fe0f78df3b43266",
       "consumed": {
         "swf": "172e9fc389eb394d1697724b14965de167388932a2d68bceda6bc745b33bca40"
       },
-      "delivery_hash": "3f744c8e192424ad62e90f02850edd623f82f8fb53092aaa2284fd262cd38806",
+      "delivery_hash": "7e3b80db4063bdd38f02680e5d21d3bfe3c242e441c5a5784427b8fc4a2070cb",
       "manifest_hash": "8592d32784fe6c178ff1d2dc8112f7c8de664818e9492eeec911485080a02d21",
       "recipe": "monsters",
       "resource": "bnl"
     },
     {
-      "artwork_fingerprint": "fa0841b1196b411b4b9b8d7c26d7b488f18a2e9e94f0116ca2dc7ef7b4610354",
-      "build_fingerprint": "e91c3cbb41802dc7fdfc61645ef115e30436d51e5f34970b228ff2c6cbae6cb2",
+      "artwork_fingerprint": "07ead87a8ba156eea0e92d754d589455f9e1d2ab9adb5f53b1110f533d4d8679",
+      "build_fingerprint": "8b8cc5f181759fb4d018ababd8a3e9621981ee6e42afad69b7afd7da9dd9e8ad",
       "consumed": {
         "swf": "7c783ba60f19ae249e9c1474ec3bc696267583b2bcbcefbaef2aa22d9fdc4d19"
       },
-      "delivery_hash": "14d38075f154036b1868e359c154e1e11a82548db6540feed8c681ebffd07de3",
+      "delivery_hash": "2a216480388fd5a5ecc60f83d86bbd328601e7e604d50ba3b3026064a8ecef64",
       "manifest_hash": "6cff28f40c4c1da0d49ca5fb1e23323ae6cad9db8910ac092fac5fd3a92ea66f",
       "recipe": "monsters",
       "resource": "bpbm"
     },
     {
-      "artwork_fingerprint": "431d03453724f51d43d925feab719583086451906790c6ecce789564eef0f39a",
-      "build_fingerprint": "1a7a846f267ddc6e51063cca39622148083851515092b4ef8b4dacd7fda4a89c",
+      "artwork_fingerprint": "0775cdde982a4d440810276c7021496eec3a9c804bf28ba120f842e160ce3660",
+      "build_fingerprint": "6866603298e546f11e413d4a3f1130c2117c4f0bbeb9029c18205fe5adae3172",
       "consumed": {
         "swf": "204d61562503fa294b9a4f4786f9e83d28bc344b6bf195be09aee57e2ae9572f"
       },
-      "delivery_hash": "883f17ca5469e9568ea446a6d61ec4122367db3d0bae94629ce7f54a4a33e96e",
+      "delivery_hash": "e65bd5085dff482798aabc0f17749d01553985959ab1c519e39c522c7c0d23d0",
       "manifest_hash": "a908d3619b02342b690b9a7ea4d614376271cd9c3ab6526b49653746c094e104",
       "recipe": "monsters",
       "resource": "bsel"
     },
     {
-      "artwork_fingerprint": "6d9227c64d26342e2f38a70cbea51b67464ddd93c6b7efcfb21c063b0d4a1a74",
-      "build_fingerprint": "69d855e85eed0724db0018e290e78d4bba65984f86dc0453e3b774d811cbfa68",
+      "artwork_fingerprint": "1fb7746aad8a97f945fa7fbcf551e9c6836d36a61d91734b6d08e658e7ff82b8",
+      "build_fingerprint": "2e496865e75f740b1a06ba73bc480891139f7965486c42107b2b25245b2ff4f0",
       "consumed": {
         "swf": "156295b09b121910c94029774eda0f4451637803abd84e3f20ee71e3be6ae3bd"
       },
-      "delivery_hash": "d3192945828a9e830ad10b494f9da9c91976f1f4dfdf43afcce8648a4726ba9f",
+      "delivery_hash": "fbbbf0a8e837bb3e2b2905f1cece3b9d9e9b5101cfe4e1cc73d570fe5be67a72",
       "manifest_hash": "e4096d551ebd437e3b25619f16973d783bf89ec80190806e1481584fd88529ef",
       "recipe": "monsters",
       "resource": "bygkls"
     },
     {
-      "artwork_fingerprint": "3041ceef65f0359fe04a541d426bbf7f127cfefae23f6ce896dc52a839368e38",
-      "build_fingerprint": "a46140219abc59109c32705a181d8c0f0dee72525c8c6bc86ce6324f35098767",
+      "artwork_fingerprint": "4e71b2e157c820a897eb9fac6b70430c765e66e74c40d6d25aa701bd38a27022",
+      "build_fingerprint": "7bc0d76ae2993497aad60b411be27d9102c10118a2bf0fa32e4c7bcfe1d7c3a6",
       "consumed": {
         "swf": "99ab9f040417bcfec81af1a3e716446c84db43136aa7e28b7c43ed9fa32e8241"
       },
-      "delivery_hash": "2e0bf036d93829abd30e8f898dbcea1f808f1ea2258051b40f06a271cb2547e3",
+      "delivery_hash": "baed565202be4105d434a4ae15f4c60a149d8cfc13b36018dc31278a89576c2a",
       "manifest_hash": "0879ec48bb182bbdc7745db00f6f4e5a92a4d2926e2d91a280f0079a977e6f96",
       "recipe": "monsters",
       "resource": "byl1"
     },
     {
-      "artwork_fingerprint": "3dd0550f9e7cb8df67ed72d5660261bbea6dc78d6ab33fbdc2b0fdba2fd435e8",
-      "build_fingerprint": "d12efe940bea845197bcc4b0d5a18761ec246af68b38103d877d2bd16358caf4",
+      "artwork_fingerprint": "a43a2386345a83d61002cdef9acc0aaae0fa53f034af1fa8b889be0225d9547e",
+      "build_fingerprint": "b966a3cf6c42d17e7fca168d55fdc8cac512d8caf5aff598cf1e35501876575c",
       "consumed": {
         "swf": "cffc0141dfdc15e1553491a49321e6d1c7fc8db7922b840178fce48a71c4077a"
       },
-      "delivery_hash": "0a13414ba123856c53660c72e4643ddf5ecdc97e4e0750828fd13ffaea168c99",
+      "delivery_hash": "783ee2114ea86a7fe32436d47468e8dad96b5afc4d629b8f3f90978e651af403",
       "manifest_hash": "f9811f5f429095e6bafc6c2e6d8257b5a2eb147a4c6d5275385f42f3199a1f67",
       "recipe": "monsters",
       "resource": "byl2"
     },
     {
-      "artwork_fingerprint": "ab030eadda8019c393c6b68598192b0232ac803536d8622054c02bbb3de27b8f",
-      "build_fingerprint": "507652112ecb88cbce8777ec3a8ab0cb3f8394162f93cf5c5e66e2268b0535bb",
+      "artwork_fingerprint": "86f9028d204d6fe1adb044e49e7b8b02a7726b39f373a2dee70168844c439d08",
+      "build_fingerprint": "dfc0c8b9b5caf96df17545b4557cca9a70f9cfb505c59443056067a0b471d4c6",
       "consumed": {
         "swf": "40112f321e557beb09f811c4e8519deb7a805269645c1573058adf54e52715d3"
       },
-      "delivery_hash": "6e15bee47819dbf89a99d4f263342d6980568df1111690707bcc9b416b1fa2c9",
+      "delivery_hash": "1553ad115e65125edebcf5fbe1100f86b6a46b305ad5a9c611ae1e6d62c60616",
       "manifest_hash": "dbf7eda0bb042be9233f3cde6d6e61727266660f8ffcbbb12462c20c7324630a",
       "recipe": "monsters",
       "resource": "dahuil"
     },
     {
-      "artwork_fingerprint": "447150812b4dbd1ac54dc8623b633609eeffc940d9169d916354e75b19481353",
-      "build_fingerprint": "01261b8c8fc3c53e64d651bb71089ddd1d4398fbf886a513052792049f14eee4",
+      "artwork_fingerprint": "97dfae6d49613dfad69d94c435ee767d81d2a82d2451ff8f336af7da6a8f537d",
+      "build_fingerprint": "1aa3da60ab1056b35b81bcb668f9633cc8b03803df424fa0f050a5185ea7abc4",
       "consumed": {
         "swf": "c1f615a69a7b80a3dab9ba1a34a1669abe9a7bffceb06667087d15f90bc6cfd9"
       },
-      "delivery_hash": "1b946f95db137a9726d6a938021526aee7f4d39f979a786590688658d2273971",
+      "delivery_hash": "fbd8d0c512acff55c186af93f24c02846fee645f0298a38cdb98cba3b82141a1",
       "manifest_hash": "60654334e93d9245de7dfc80b0c9d75bf0f08fb9b71947f6e044fe516b1f5a95",
       "recipe": "monsters",
       "resource": "daomu1"
     },
     {
-      "artwork_fingerprint": "d1e3e473dff65993b037514d9c837519b8014ecee67874cdfbe4058dd05be659",
-      "build_fingerprint": "0eaeacd6fbd974694405a2d63009b5b711cf8bc8965a4c7f7df2890e16fdfb72",
+      "artwork_fingerprint": "8dfe8f6fb6bd2a2004d173ba2df02d0fc6d00fb785ab90651a36a7acb77d2a8d",
+      "build_fingerprint": "5765bbd7b40615d3362a975750508501b8fde9e03b71fba758a28ff512b7f059",
       "consumed": {
         "swf": "4132209ad78f2c8d8291aea390006b2190ced2a715d14576a8c6a4ae352055ad"
       },
-      "delivery_hash": "611c3d0a676136380c4d1b0f14aafdf3b811d57c827f2f9964e57435f74d87f3",
+      "delivery_hash": "deff5c085429845966781306b92a5936a367a8748feb1fcfa5d332234c97b678",
       "manifest_hash": "91b10ac21cdd8c30af5b5b411cef150f3c2f78bdf69a7bca6e3f5c13ae6c0518",
       "recipe": "monsters",
       "resource": "daomu2"
     },
     {
-      "artwork_fingerprint": "5e8fc2eae4f0124835316549f5c1e02e941a752edf1203f59f23302f3e17a29b",
-      "build_fingerprint": "5e5acbf8759f489f4ed798e71008bad709441246d0326cb7ffba1949c8163de5",
+      "artwork_fingerprint": "11888984fb59d34e8e69476a3f609a0789bbdc0fa6af7f960900b908b3938326",
+      "build_fingerprint": "260f2ad25f4052e166c054eb188e2dd29d126d294160c8e3ca0361edb0c56834",
       "consumed": {
         "swf": "5190d689e027e639a49fc6e002351ccbaee8373fe5e8354f6a2fa33ebb6a3ff2"
       },
-      "delivery_hash": "7922638c1928d2885c13796d08e51f0484c9dea640e23f7e5f04c2e590803233",
+      "delivery_hash": "1d10dea0bd89dfbfe45bbbb0cd4da6a4422d3c2ba63df45bfb0f8ef0688c3b94",
       "manifest_hash": "391029d9ee2934bf42c89ca7279e60594f3d8ba5f54cf484e74d40b70bcda5ad",
       "recipe": "monsters",
       "resource": "daomu3"
     },
     {
-      "artwork_fingerprint": "280f94989b98a89d8bef94103d8218140043ccbe61d319d20c77a7cf54558259",
-      "build_fingerprint": "57f39a4e6c6643c1b281b6cf61f468a8ca8fc1952f0c877401ffcc3d434c82b6",
+      "artwork_fingerprint": "3a86b433af42e0b140f0f075f72c954b42f6504c1730cd04987216dd136919ac",
+      "build_fingerprint": "285776deb2fc76a5f23bc0d63973509f6092d6213f5fffa64ad59f9d60c17cab",
       "consumed": {
         "swf": "64a185b98db65ea74aa4ec09d8788fbc3f521eb73e3d139d8171ad8a5abef9db"
       },
-      "delivery_hash": "6e47f7c4aa5a15f405d5ef5530ac74dd5cb779ca1dc73e067201e6c9b5436d05",
+      "delivery_hash": "166c57f9c1759b16e9b16e9c042a3a60c3cbbfb6fd50fed8992584be57b92f41",
       "manifest_hash": "67335b1d317a82d451ba5f15a08b8612ebfb98dfadef4641b8d8b9a4cc71c203",
       "recipe": "monsters",
       "resource": "daomu4"
     },
     {
-      "artwork_fingerprint": "1a4581f9a39e445d28f117bef7b7c14e651cdc72a6dec7165f356af0baddb242",
-      "build_fingerprint": "153e21fef1a75e442bd6a96d3ec8ab43b69db6d8979b09a963e65f73b1c3eed2",
+      "artwork_fingerprint": "3a6fbfc8b1bd45c121ff911ee325cd73940efca01615d73c18d77e992d5793af",
+      "build_fingerprint": "4be49b4f7e6cf25a0debfb07186251179a2754ab5fc53833260eeefeb7ed2783",
       "consumed": {
         "swf": "4bf271795f8a53a4f4c42e072df51b3dc237d786657784615334b3d0f08a103d"
       },
-      "delivery_hash": "5e8eb77b781d11361904b49dc3d5dc82ba2794a8df277cebdee3d4ed428b1df9",
+      "delivery_hash": "76f5ac6cbe3f8d015a3da07a451342aba81e67359d67abee58efc3d8191af204",
       "manifest_hash": "806ea52402b4eefb53c1c7d7665fdfe2d228af124abed1881e0fef9d95b4aac6",
       "recipe": "monsters",
       "resource": "daomu5"
     },
     {
-      "artwork_fingerprint": "7da66081311f53267bd9af53b43476e2e85786b625bb274515e1de5053f33c48",
-      "build_fingerprint": "84ad092515240558a786cfed20aa7ab0bc195f3450417dedf464b8407a07073d",
+      "artwork_fingerprint": "12185c6a57480042478571e5129e4fdab141ecfdf9532bf568234b1864bfab51",
+      "build_fingerprint": "b8dde3b3da5930eabd5b0a327e515b7af072e0d024ba89a7868d5c6e2ccb2a08",
       "consumed": {
         "swf": "2fe0c1b38e3bf201344650f5130860f79c562b24df97587030c6a8d22ff4d34f"
       },
-      "delivery_hash": "86805531f1ffd5883238fed448ce0286e72894a173981d1eb2edb607a2ce8696",
+      "delivery_hash": "5e62f0e27cad46478c2ab35024eac8e3103fc9eb021ad09dee3178b688edc47f",
       "manifest_hash": "9c20d33f8231ed4f27a147ead4871f0a7b45c38dc95d31bfd3c24706d2902c79",
       "recipe": "monsters",
       "resource": "daomu5X"
     },
     {
-      "artwork_fingerprint": "24f7d9cb633e78b7263f2bf8e203ec48c5f22576d777acd5dfc88fe0f51868a6",
-      "build_fingerprint": "48ea3a7543d377d5c7dc634b5036439396fc1525a09bc8f1bd1f0fc37ecddd90",
+      "artwork_fingerprint": "3683efb94563b69e9f9044e2cff0dd15ebfbf5fe1d81452d4dab886bc66ad0ec",
+      "build_fingerprint": "04085dd5aa2b0adf29bf1856b64356826c05d5fcc60c425e83e9b3bafdbad658",
       "consumed": {
         "swf": "dd1b69f6859de5c16ca6f2fac6ecba3a45f57af74980fb1b715e3240f2f60e29"
       },
-      "delivery_hash": "c275a5ec1483e1a6cf08d4fc07e008668fe381eef8a83168af49820e9b676e92",
+      "delivery_hash": "438c90daf568db061ee2e7e135434e29f01aae0979570204c87eff052c029e41",
       "manifest_hash": "7404786b6137c7e5d87b7854e0f5ac19d6ba8dd6bea5596e48d3b9004ab6671e",
       "recipe": "monsters",
       "resource": "daomu6"
     },
     {
-      "artwork_fingerprint": "f8b2af683aacbb024c8039a9d3f8efb78ee33b03f46eaab4313dd21672e71348",
-      "build_fingerprint": "d7b4d94ad1f4d6eae89fe32db8f204707b364300197636dc231f2ef1214608c5",
+      "artwork_fingerprint": "79c624c6857bd55458ae31f03e6a59d6529994d81df697b6a7a07a46471fa3e5",
+      "build_fingerprint": "af79bd955a5cd29325111baea0c56e713c65bff03e7f2f815de7763b79ae1d40",
       "consumed": {
         "swf": "0a48783fff4f31ba3c5f9997d67895a08fcde466ada93ff220d185009ab9317d"
       },
-      "delivery_hash": "a03b720b7d29ddd6cbc2e6b2864bf8c3ab02c3efd403959abefdba985f64ef3f",
+      "delivery_hash": "94f2b1e67bb8ff3b205879f93bf3f79ce96e4c5480c1e4f98872f7a5b0380703",
       "manifest_hash": "9d9d1b0fa5483d0e978035ee645ae0c5d3fb46da63cc5f153bbb9afaefa49be9",
       "recipe": "monsters",
       "resource": "daomu6X"
     },
     {
-      "artwork_fingerprint": "729ef58a0c1ab393461dee834b8efff9d9e4f24545d73848dbe5e7edbb56b9e9",
-      "build_fingerprint": "32f2e230b18ec09c04f9fb1d9831b84b55a39f0df15c64d864acc8fdaf998a82",
+      "artwork_fingerprint": "cf25c037af5215f4f1315457eed925450c9894cfbe76d88a4ecaaa01da967c14",
+      "build_fingerprint": "7607f79aa3e27a0ee81ba5bdc878f2ea8dd22e1849ad54f75c19aa635495b134",
       "consumed": {
         "swf": "5337f7efc500d60d93947e1ea2f0295730a69c7ca8b14a026b8e01f3f752b9b1"
       },
-      "delivery_hash": "fe6deef49ef5651a14b505b1772f1fdbf97f12242dfd97b4c350737a26222f7e",
+      "delivery_hash": "02d9d152a07db220ebf9d52207713dc5d80d8ae589192611ec12bbeccdc2c310",
       "manifest_hash": "e1bd8bb2cba38856ded4a82c4de2efd19773b29b0aeb229e5a190ff27839963d",
       "recipe": "monsters",
       "resource": "daomu7"
     },
     {
-      "artwork_fingerprint": "b81a0bb6e1fa0a16b5cea9395cf3e14267cb16ce10092c0326263e4ee2f08a4d",
-      "build_fingerprint": "0ed7b33c8784a2fd4cb5273c22106cd9fd1d77967851d91106ee64456435dbc0",
+      "artwork_fingerprint": "ff07316336e7d563545a851eaa9ecc942f0abf18c3f345e1338e9287c0f1a8f0",
+      "build_fingerprint": "bb3a808a9ceae47f8a0196fff952b4d677c6f60318802833a836f35d99e85da7",
       "consumed": {
         "swf": "853228871e660ed43c2aff1428aaeee6c93f2dccc63e3a77fac25f54976534ae"
       },
-      "delivery_hash": "797755a9420da7c044ade82bed82d373d0e9ee0356e1d5b7173d08e3451bc2c6",
+      "delivery_hash": "60e719f4ca15652ecc3a8011c5bccd14200bce25c7ebb0420a31614609b4c1e2",
       "manifest_hash": "555539037394a71e25ef4c55bfe194e664b57ad60b0916e322359a26f0ea69f7",
       "recipe": "monsters",
       "resource": "daomu8"
     },
     {
-      "artwork_fingerprint": "7a4b1e845daf842c73a7aedaf2bea9f9a6d2ac1ebd411f72c6917ae12eb64f41",
-      "build_fingerprint": "294af0a9695474bda823e8c565118883b9199b1316ef237d379f1e863a045a3f",
+      "artwork_fingerprint": "d2eb79025cd39a7341da4fe181d611f044288e95f5dcdce65ccef49eae7426aa",
+      "build_fingerprint": "f043271b3298793a46c7b950a286921a76d5c36b17c40bee75e900cf13380461",
       "consumed": {
         "swf": "e20f1c344b4d0b66137d1f3b303d559fa93280726fb9f1ec126f53f8b7c63696"
       },
-      "delivery_hash": "0d0ce3915ea87379d2782e94cbb987be7a4f3fc7d0fae9755b3b48c31018576a",
+      "delivery_hash": "244b0c8727c7aa658de74715face2796883ec4ee1d0d923c8c48f67dc8c35a6c",
       "manifest_hash": "236bc9c143bcbb9b42d3ca9c721fdbe337758c44e906ff5f03ef83a0afca2ea9",
       "recipe": "monsters",
       "resource": "dengshenl1"
     },
     {
-      "artwork_fingerprint": "14fd302d948cdd10cae88c08817e3f717f125fad2c10252fe2a82a60ab1a926b",
-      "build_fingerprint": "2f6bcf3ba671ad8a633cb471e91cc4a196ab5b6dad7189a9c6fdc0c6df62b19a",
+      "artwork_fingerprint": "449703cfce521e12a99763b7f20191e2ef6575f355843516c9a74de1a1cd677c",
+      "build_fingerprint": "2f6c0a3b6d849c2b79320f0d2e98f3160f4d8c64fc299e10d12c85f65409c9d4",
       "consumed": {
         "swf": "675df746ace9a781630d9c8a90772f330dae1fdc019f279d838e61ae36a41126"
       },
-      "delivery_hash": "2a474abbde4bd02cd6f1a7186fbd14286695754109cfe9a8e5df1c25e1a76d97",
+      "delivery_hash": "1aee2e46b57c925a15c9f6d4b59f07563c6228d1762985eb18456f457fa7d717",
       "manifest_hash": "7b101baa1c5e3855bd80dca231a0fe267c68084173a26010191fbe9020263532",
       "recipe": "monsters",
       "resource": "dengshenl2"
     },
     {
-      "artwork_fingerprint": "4352d8dd283d6d5653619b4ca67604cabf5388f087908b97846d8e2a079465b5",
-      "build_fingerprint": "4c632310a8a088cd423cc56cdaa28c9f3c7234a6240d5e1faf3078e26d9106c0",
+      "artwork_fingerprint": "20bceabdd0542d7143d4dc8f4c789a96b1f56716f888dc494c68ec16627792ce",
+      "build_fingerprint": "703cab16ced7f65014c0086601dc8a9b397137da814e0677dbb2f0afb258d8d6",
       "consumed": {
         "swf": "0da0b591d3c52c8098ae8a55e117fed75e2620c6ecec5493cb2827895f49e161"
       },
-      "delivery_hash": "742e6a6aae5b52c2bc4ef3b9ffb5a3c8cd92461b3da0f1781bcb465b44e8ea94",
+      "delivery_hash": "65206525c95119863a07b91e55e245526d7c7447a1813c48d22c1998ef9b04e9",
       "manifest_hash": "638ea6a1b868945878e9b1acbb4335c83e3150526d46270b4623bf5327d96d85",
       "recipe": "monsters",
       "resource": "dengshenl3"
     },
     {
-      "artwork_fingerprint": "00c133908cf029da3664488c7b4ea58037662d75748e91c58344ce9ad9d201d1",
-      "build_fingerprint": "fe905db97a513810e13bd8f2073817d6de28cd54f06dacd416913e0548d46e55",
+      "artwork_fingerprint": "5abf386666fcc5624bf0c3635965d9446b00682da1f3f1b6bb6a9844fc0721a4",
+      "build_fingerprint": "be808d1a394e1352854acb44371801c7728a90b0ec3b348155651861877d0317",
       "consumed": {
         "swf": "86842ff137cc63f84932db6161eb4e84e5b680a357df2138b4ab6bd8cb922635"
       },
-      "delivery_hash": "91e7b4ce272ce29e424bb587e2ad79fea26b20694afdd0b05bf9546986984711",
+      "delivery_hash": "27f3eef9b856ad626cc5cb5e3b533be7478b808411450e792035d1d278c4ae9a",
       "manifest_hash": "c9ec832ce4d3112842be47452467e9f745a9090f6cad16165a4152a5f7b88f0e",
       "recipe": "monsters",
       "resource": "dlbkl"
     },
     {
-      "artwork_fingerprint": "b4465861f8248e74c399543ca627611f5e231d63a707d74fdf098e7f6fa26dd0",
-      "build_fingerprint": "6d307dabe3d172aedee6ec78be35ea64755824458e1cc8abfdd9eb0c05e6013e",
+      "artwork_fingerprint": "79c5cf25e184ca82c1f60d6356590e7acbfb88ebfde6514edc9bff78695babfa",
+      "build_fingerprint": "5868a4d409e3f263fb0e076c993e851bfdc5900ee69bc006736676a0fa5bb620",
       "consumed": {
         "swf": "1134b43c1f916bc9eac72c3724a56bc217fc254fbd26c1d5da67ba92eb8b0e12"
       },
-      "delivery_hash": "4e734a95fb181317cf5286a7b53b794823744479728db58c7e2287d805c4deff",
+      "delivery_hash": "2e026c99c46bc589e1b3030c4b74acf3e76b2b9f8467e4b082c65c4adc027927",
       "manifest_hash": "ec60357fb0095d19fe7c21287bc86eca1b87d43cfa67fed8548b6c01ce101391",
       "recipe": "monsters",
       "resource": "dqcyl"
     },
     {
-      "artwork_fingerprint": "18cc7d1463550d2796d6a67003b80034661bf0ec5c4e4c40ade57d9dd2544c46",
-      "build_fingerprint": "31fbcc7850f83aaced401caa880dfabb04d26e397f97c16ecd3fe2057546b013",
+      "artwork_fingerprint": "b3b1a7bffec879f97e4a54db967a0ec08d6d23aab21e501597ae5c755ca9853c",
+      "build_fingerprint": "193d0689bba7fc5a3db90570346a516d5208ee7f75e425d627a206568fbe420a",
       "consumed": {
         "swf": "c07b992b55a8cb52cc303a100919342bd4ad6db68faead8a301ec5564c16c364"
       },
-      "delivery_hash": "e5e746eb78b4282459c3e9c1ebe292976f1e89fb5858df214052ea80ca2224ed",
+      "delivery_hash": "0de878662293cfb6bd3f8a98ee896522cdf348f6bde5f593fd7ae031e765a78d",
       "manifest_hash": "c830a212403a1c39cfadb1f3dde8a49e1caf34a593d07015a214b0ce6bee2db8",
       "recipe": "monsters",
       "resource": "eljj"
     },
     {
-      "artwork_fingerprint": "dff728dabf3fd31de2d1ebdc2237c2415fa63228e2f09bcfc9d5e400fb70a438",
-      "build_fingerprint": "a9cc9dcbd2621189e52972ccfd4eda1b5dc0f1ee8b3cef3aeaa5176b91f0a0dc",
+      "artwork_fingerprint": "46bf47c1491f02c5c598c064fe3a3345ccc2c2cf4baf9012cf32bfdf4d382707",
+      "build_fingerprint": "619c166bbc4f721205c91e7c7bb8aaf1713e57ea22a52e15c8d7d90f3962400a",
       "consumed": {
         "swf": "fccfb77474030244f5e9d49f727da0d3713e11e2a68a072813a67252cb6e623b"
       },
-      "delivery_hash": "74755854be46ecd4da788f69dcc58650e0dfde530710ba786a59a01abf5caa6c",
+      "delivery_hash": "b9970d6a16c32f712a20fc7aa274af5ae7921b513613ef4a4052ab1e521866f3",
       "manifest_hash": "10161e4df9eab871936eba8397d256809f232ba5b3aa0beaaf5d73103cf6d626",
       "recipe": "monsters",
       "resource": "fashil"
     },
     {
-      "artwork_fingerprint": "d86cfea06398bbc4ee33ea26f745ebe3aba0e3af068d80a41ccb383002e54188",
-      "build_fingerprint": "a56a04dbf96a150a34e812b592a532b888acfec5485f1c15c836dd8017384469",
+      "artwork_fingerprint": "ce976560c9a86e6792865cb1442ecde7a6ba09a68efcb98e924fb13d38b01001",
+      "build_fingerprint": "0a126e1b075b02db7eee5eb07247db42a1647a57975f326c4c694d379e544190",
       "consumed": {
         "swf": "571909541420add0de377765258d434fe74e261c79cc4822b21e7a4f267962da"
       },
-      "delivery_hash": "d95770a200de47cf6619f27d225c477c5ba904e754626e7427884b15b6deb10e",
+      "delivery_hash": "aec38aaa869f8565059458228d932a578f9579241ac86b42c0703675cc4a289b",
       "manifest_hash": "c6147ca23f9f20293986fcd1f87fbd2f7eb180f4ea840cd2527b62e0702b5826",
       "recipe": "monsters",
       "resource": "fbl"
     },
     {
-      "artwork_fingerprint": "f49b84e1c02d0e50a7bb1ea476a3751989b93b34362b637aea2d70f152894f8f",
-      "build_fingerprint": "0b16226ee237225ede938d3db9e04e6599901fc63682207e32ed814b56d01cee",
+      "artwork_fingerprint": "2c5fca6f250ca2548f383be56a2fe465cf33fea001cd3f7f471bdc09aabe94fc",
+      "build_fingerprint": "8aca3f0086fe139b5138bc6447cc377eb2935d8b710034e716cb626d3945cf60",
       "consumed": {
         "swf": "08e1704dfa2ed1892b625e81ae2cc4f88a6b39f6a6822071b00515c25b76899c"
       },
-      "delivery_hash": "35c7af313b9d186f11d44901f0c14ab67612f13c917e5062e25cc950fba295ea",
+      "delivery_hash": "f8af4a221fc1e3f797885ac6377198ae1330d01107ef8aa466dbb7cc0784c29a",
       "manifest_hash": "5f98a751e452eb9432838f9748c5073037cbfe2c909ed08283e247481953b934",
       "recipe": "monsters",
       "resource": "fcgcs"
     },
     {
-      "artwork_fingerprint": "e2104645fc78b2dc39173a601392d74d5669b5eb159135c22127cb48ffd3fb9f",
-      "build_fingerprint": "34e43a78159a0c9b947b1671737662acd9b9ecf8182e9e6853d9fe0cee6c675c",
+      "artwork_fingerprint": "2da248b9dd063be225f71c7b0abf2cd96fa863c6cd018a286b358fe1f31df950",
+      "build_fingerprint": "4c6d1799393edfcf73723d3fbe8a7d174e1e4d2f3b8083ca85e812ab0bf872f1",
       "consumed": {
         "swf": "1683d92deebc05f5d9207b91390db7f32d67c7842ac06cf865d6a7e7abe53229"
       },
-      "delivery_hash": "5a44f738307bd7342fc93945f133bde372f7d4a6730f041e7d303688ff24b67c",
+      "delivery_hash": "35d64e7770164c252404a1ac9cf19d6b74a567d6e3d5c560e69c22ba31ea0598",
       "manifest_hash": "18a049c6a1180d31c014069f4461333cd715c4b63dff37d0ed8a8ec2b65e4729",
       "recipe": "monsters",
       "resource": "fdl"
     },
     {
-      "artwork_fingerprint": "cb36f8797aa99f4b51c466b33a08771cdca17166f935b89a23137eb3975570f9",
-      "build_fingerprint": "eeeed24107dc7f149f37ded0bf4570c85d6e546940e6ec251b2989033bd989b7",
+      "artwork_fingerprint": "5d4637abc138472241aff52c3526652d44b6c9eecbea7b7ba75a0102b43bdd12",
+      "build_fingerprint": "0edfb2428ca01966c5e697077cca4a0e06ee024fdc20fb364b4e9fb568fc72a4",
       "consumed": {
         "swf": "34e0407d44668d4c21be1c6f3cc346b43017d3a308d6fc20d8156fbac3f3d2d0"
       },
-      "delivery_hash": "9b6e51014368bedfdff1a687b496b0e258bf71d4d173800809e138aec80b2610",
+      "delivery_hash": "614392bcadb8f17a8b762eca6c661cd74900d8ca16a1ce593a6fc2b76420eca5",
       "manifest_hash": "8bcdd189a276945369a416e81013669f026b163ef03b156083bf1982348e3f17",
       "recipe": "monsters",
       "resource": "feitianl"
     },
     {
-      "artwork_fingerprint": "870af742db27ffb2268bb04c7da6dff8d6dceba86beb9141de5ad33a9f884623",
-      "build_fingerprint": "c611559f779d07afca51f5b2b7692c66a1ee4b520463e6c83998c2ee7b0f0653",
+      "artwork_fingerprint": "1a172d983e90fffcbc06da5edf8387df336b1e35e854e6daa164f1e18fa6bb61",
+      "build_fingerprint": "2597c68259357fd74c5aa54e334ad32c27536a577e01c6e7de99981ac22d0cbf",
       "consumed": {
         "swf": "c9454972bbbc18419e20a541977e531e4e28f3e86a06597244a62f23c8a9c7cd"
       },
-      "delivery_hash": "1a830e27ccaed8ba214927f11f705aab377934f8640d8fa870ce11c90e1c8380",
+      "delivery_hash": "e1de3853e0ada13e63f66346eace55cef4d1bc6fdf11f4b5101a1b75b70cea24",
       "manifest_hash": "e33534fe6aaee4a122efc945656f3726d1c03adbed041e5d15af63e3ca9a3426",
       "recipe": "monsters",
       "resource": "feizeil"
     },
     {
-      "artwork_fingerprint": "4e96e0d6185bb81b411abf6127bd8b7708cd54539e85ced93279325d5a1317c8",
-      "build_fingerprint": "43404612ac52bdda76959600b3dd9d86c0c203d522d870d1d6054dd98e62bb75",
+      "artwork_fingerprint": "dc5c6d939d0921b59c3959ef65b60aa514e03afd1570e48310795ee6db9a0ff9",
+      "build_fingerprint": "8f4d9a8170f6549440fb1989ca21ac1830227370cd208e342a46d97fabd07d2f",
       "consumed": {
         "swf": "dd451cb7a00d10e97ecc5341fc172a6d8cba46c4dbfe7968c682ba09c9c6c684"
       },
-      "delivery_hash": "6235946d357ce750686760697bb81ecf84a9038381f04a79c77b7a1c3d7a2f36",
+      "delivery_hash": "f80912b53cbc9d24dc26618b68abd2d27e14a9e3688ef7489e2cce1f9c6c90b6",
       "manifest_hash": "2ae034c8a62eb3ff939e49320e6ad2abe8d9c48626e2517409f7bd1f7e71231e",
       "recipe": "monsters",
       "resource": "flkxd"
     },
     {
-      "artwork_fingerprint": "4ba4bafdbb18598a16b3a8549e092f86b47f8c94f094b5ce51d012977607a1aa",
-      "build_fingerprint": "de10490ca0c6679ea045e6beeb733ccd36f2bbb10495fe3c8e6ab60260ca2b90",
+      "artwork_fingerprint": "07ea2bb50bf9492bbfc536d506e2ac1c1b90c08dfd0bffdc6f0227968656b945",
+      "build_fingerprint": "221e0fe8c289f63add855e40fe6eaae3bb9ee5fa6afea2a062b651afbad6f34c",
       "consumed": {
         "swf": "260580afbb6a3c424c78a7a1bd731d62ec30778870a73ab7184037f9ec96701c"
       },
-      "delivery_hash": "464a851d2698fa26a8b0b390986b1e4499cc1a3c50ddc264044ea0d2c43b7f06",
+      "delivery_hash": "f5e9a76f94b07824b01f3c76e7072b89df6050dee11fb2ae5f392749e96094db",
       "manifest_hash": "14a5ef9b41c2a35859bbb9d3bd64c7dc77dc66c5e2329f2f40c0621d22627ac1",
       "recipe": "monsters",
       "resource": "flkxd2"
     },
     {
-      "artwork_fingerprint": "2b116e8ca527e119bd5f72ad1491dbe151e969b7a67100c5388c8f9ae7a09d27",
-      "build_fingerprint": "d0510645394e91b030a2c7bc1fa9ae7243b481bf7fec5b4d082fef507acfc40e",
+      "artwork_fingerprint": "b4ade3b28ea8b89cf9b33d53f1899010b08b4c7cd954891143edfbf1703f5e86",
+      "build_fingerprint": "f065261fdcf366150f696696d1f312810cf4f3144132dabf8d77b981e0e50571",
       "consumed": {
         "swf": "f5938b2fc78f723e517db6c1963679a6d9c99e6af474254b328cc00ffe5c949d"
       },
-      "delivery_hash": "85c6fb3d177d464945a22356c3f2cb228e09eacfd2c3dba810a2b4165d7b7bfc",
+      "delivery_hash": "a7c98f96800d7ac9166e5e332c7a24d1ba62a9e27252af9976fc2a6d8457bf5e",
       "manifest_hash": "a32091addb7221602e59e4046a326df28e2cf57bc7883a10dbff5b78ca6e706c",
       "recipe": "monsters",
       "resource": "fsyjblt"
     },
     {
-      "artwork_fingerprint": "5c32df482988dc0eaafe9bf7a866c1803abfcc34459aced1597978e6f35986e9",
-      "build_fingerprint": "444901bb4df8793f7137b5eacd2941c962b71d9037066dd1ee5fec041323694d",
+      "artwork_fingerprint": "b5428f6671503356570c7687148c8f09a5af79c8f4195df0dcf3c67456022724",
+      "build_fingerprint": "03f232cdb1cf79af68832fdba242e3d7a1b72a7bc9488b4894af5d91c600a0a1",
       "consumed": {
         "swf": "bef0e848b2f254951047789ed4ff2f1cbe42dfbd0f4e02cf44fb69b101c2baf8"
       },
-      "delivery_hash": "b9b253b0a185ac8fd6162257b9de0d8c35353e9a998d2938123f505252cbea27",
+      "delivery_hash": "0761d0ffbae8e203a25f7d5b15eb3583586d7a602e7ffb306cc49e977fc9214d",
       "manifest_hash": "b27332585828ac4c354d12a12c48af38c1b880c33386baf4ca63e10b036f955c",
       "recipe": "monsters",
       "resource": "fzswr"
     },
     {
-      "artwork_fingerprint": "b853715d48ffc43ab8ba47b9606c6cd1add62e5e39ed8db9160ebc7cb3658b0b",
-      "build_fingerprint": "1ccc851d01c82ad1f2159e4a081ed6d1054b9dfbb82709398020336508a6ab94",
+      "artwork_fingerprint": "8aca68fee5a2d9d81cc1e3be37207b522e2a9ac292c3af1b266c8a1d0608f9b1",
+      "build_fingerprint": "39a452a4d95dc64626cd5ac299fa999882586ff05b4982676c2decec8170ea23",
       "consumed": {
         "swf": "2353b506433f7c203a159dfdc55b045ff4a6c3a46537105cf38f1d0ec3ad9c1d"
       },
-      "delivery_hash": "de0fc493f4dcfdb6c8ba332335a41406a1756d504161cf3a26dc29ec80a2328c",
+      "delivery_hash": "91d41404c0273ed77c5b56aeebb61d504946ca2c7d0b949d0c1ea1c42a033a40",
       "manifest_hash": "335dac02fb818468ef901a4ac72dc9cf27673d9a5b6ccb51825b30cc0900aa20",
       "recipe": "monsters",
       "resource": "glykl"
     },
     {
-      "artwork_fingerprint": "277a1a65cb3fa8c1266a782dc95d24113b1c0018dda3a4d6706de013eb255de1",
-      "build_fingerprint": "1804ff7728ca7d943b8c7613edc5011dadf82f69c021ce970d18a0c2478967c5",
+      "artwork_fingerprint": "1d955cfa3d17d671db7fe0f79851f17f8575a662f8f0edc36442bf830617959a",
+      "build_fingerprint": "645ef1a7f8100524bef4012ae4329ab670bbf84cfa375f70f50090b2fe02ef87",
       "consumed": {
         "swf": "d09c51572f3684b00077c031d7c110fe9851cab041d88599e8331da83c7efdaf"
       },
-      "delivery_hash": "ee348603b985c98a50ce701f23bdfa0efcbba9c1108ea18284ee28f9341dd337",
+      "delivery_hash": "a6c7f1ae2e05a9e1ac2978a469f4b4a556243e0d9c02929ea712205a838ec5a7",
       "manifest_hash": "84c9c8f95a16e6fbbc0156147bc63d1f10c3270fd0a0fcfe28b79a2ec9413604",
       "recipe": "monsters",
       "resource": "gnengl"
     },
     {
-      "artwork_fingerprint": "39425921867ee4f82ba1c98154b292a31c4147f00db086364f05c79e8addb8b0",
-      "build_fingerprint": "28b7fac2f97d35f03a6cd6ac18f4e0d576263b6e591ceba85887f37162674d45",
+      "artwork_fingerprint": "16459ff248f4c0d3351f3e88013b2629f62f3927d99f17aff4f0e66e0357ebb7",
+      "build_fingerprint": "82fcaff1ddc3a8bf02cd574b291ec2841a00a51f2d2764e42e6d17b9235ba4b7",
       "consumed": {
         "swf": "99e950690ef666a49f8977cf7f2e17c85584c2591f1938d3fba8793e166940ca"
       },
-      "delivery_hash": "66e4951bba6500489bee05cd256b05470f4693a5d219f6ac34d9b34d3d09ed15",
+      "delivery_hash": "710f0292e690d228a1f7124ffe189f81caaadb5a9277c6b374f9335c2c83d641",
       "manifest_hash": "495d3727fec391576a48723a96fe354e5ce935b0471cf9483f8b3186f159a537",
       "recipe": "monsters",
       "resource": "gthy"
     },
     {
-      "artwork_fingerprint": "01ddb768c89bbf87c1b0b139e70aee26113cd9e18309273314787b026e177a30",
-      "build_fingerprint": "264607e057d6e84d54dcdc60aaf4fca8210b9fb43609f383a590ef5d01d3b0ba",
+      "artwork_fingerprint": "75d53f5c42ca15f7e19aca55ba25a107632582a6382430b69b7c3945bf477928",
+      "build_fingerprint": "3e45bb239cba74cab4b52fc336db6a63247e4010d04dea3cee42127648d1c2f9",
       "consumed": {
         "swf": "c1bf532e405db4227474d2816939997220170fa957dfe7b7db45cdbfa3c426b9"
       },
-      "delivery_hash": "ae500015b5a11d8bbcb03eee7a2e036a97addd742311ded98c038da38e98107e",
+      "delivery_hash": "e908f7b9e8d9bc0907f7544831f49de1645b36962861120c2605bc87ad9ea48c",
       "manifest_hash": "fb74f0aeb2d2260d83ab2f0bff54b4dcd523ee61ce1ba49579040e483dcb78ba",
       "recipe": "monsters",
       "resource": "gzl"
     },
     {
-      "artwork_fingerprint": "e52056e95e736c5a6b71e9ffff93a0507865cd5c4843cd98be97e59482eefd40",
-      "build_fingerprint": "36c61824c7103a8d43288dddc974fc72f06de4dffa8bedc1363d98669eb41107",
+      "artwork_fingerprint": "74640d988609f582a2ae6480d2c63c39ac2b42682f5be0b2f148c35ad3092a8c",
+      "build_fingerprint": "59225b4c93720fdc431ebdcf25c09cc408036840c6a1a3c6b27e68820d0ded28",
       "consumed": {
         "swf": "8d2dab74dcba0a861dc4f54163b8dbf0a7d2f253f40682b71bc35f881590517c"
       },
-      "delivery_hash": "f4d3c1d13b6f561d9ee61b744ade513b421711a770ea1fd5987030372e41c21d",
+      "delivery_hash": "b8b057c9f0e05edf970086857d8e1435830eed60ae68fd248610f0049e3778d8",
       "manifest_hash": "04bbd3e82e2fd81f74355b4f6818f5e49e19d7f6b3756dc0ff5549ebb216a353",
       "recipe": "monsters",
       "resource": "hbtjl"
     },
     {
-      "artwork_fingerprint": "01b684051a254b2f8f0d28b2cbc8aa70f2e570613bad2c89aeb2d32e63153c71",
-      "build_fingerprint": "2f38e67b5b2420c109d0e10619809e73021712bb91aaf570024f9d1935f49158",
+      "artwork_fingerprint": "2c3ddc24ee176877cb464947247c913435e6d83d931efe37d3e788ac1f9057a7",
+      "build_fingerprint": "acb88f06520d26e63c0bf2a7f4379d9721197bdf3df24a642d9328ef29b7dba6",
       "consumed": {
         "swf": "c52c7247218b6624f816d81d1e84eafdd566b51de53ee3ebf928e1ce3931486f"
       },
-      "delivery_hash": "ad05dd01325e9580c4e185d147ec04d2f5de38efe07c03d7aaaa5f415b45a476",
+      "delivery_hash": "12e108beb9b3cc84879a3c0e4700201dfec89931abab73664878a26d1fafd34b",
       "manifest_hash": "b6678d56d60184d2b5deba86d8aed0855e4962d54983ea285f8771dd29d201bc",
       "recipe": "monsters",
       "resource": "hfel"
     },
     {
-      "artwork_fingerprint": "642e1e5ab2f08289266eb083634e487e78579cd2a27dea307cf3fc05a85d4e34",
-      "build_fingerprint": "67e85aefbf56898af9c5918251ff582a7918e19b228f64d43e388fc91094f8db",
+      "artwork_fingerprint": "20f36b24a79f28da26c2b59bf37567b38fab39661e7d89c2014fb961c8099d9d",
+      "build_fingerprint": "2f58550d9ba38809736b4468d2c6571a33d6322ba505f3016a798dac8a51a454",
       "consumed": {
         "swf": "e88eb5faceb88de36f20fb1c712c5c4d97afa6e41656a34a94942af2ad098113"
       },
-      "delivery_hash": "6ff1718edc8f4ee531c16145315c816b75211ab4f789cbd0b00833f25d5a76cf",
+      "delivery_hash": "4af142f8067492602d7e8dc99b7e3aaa60c51a837a219cbd4a06ab9616fc0b39",
       "manifest_hash": "f5d54e342188c96c09cd9495be442b9d062a781e42421d000961948e7999a192",
       "recipe": "monsters",
       "resource": "hlbb"
     },
     {
-      "artwork_fingerprint": "e6016f65570243c2d3df232fbe472e86c43e998c401acd63504b292144ebb318",
-      "build_fingerprint": "56b7c8ef98a53947f137b0f17bcda71bed1b820dccc556a8ae7dffb8ebbb713b",
+      "artwork_fingerprint": "e65a7ab680a29577b14ed959db6a6ac87de7c7bf88f470ee425f2a7b3b6b2f4e",
+      "build_fingerprint": "36e7f94f548d02ac8ae63bbfe79e21750d2ccc0f3bac58b40dc1d1ecad9225dc",
       "consumed": {
         "swf": "f1e3e13cecd1f1666d65a2f23cfbc084b7c9dce1d33063a8ee176094100813a7"
       },
-      "delivery_hash": "f3284fca8cdb002593543fae1f86409408f52c8172fc1cb59c10828939887bab",
+      "delivery_hash": "c688f111ecc3847dbb711a6e5e0c8bb51658143257d5a5d17e2b463ac3db4b5e",
       "manifest_hash": "110c4cd7bf535869c8a658de8bdd685745825765ecb9f5a0fe2feadadf77ae0f",
       "recipe": "monsters",
       "resource": "hlbb1"
     },
     {
-      "artwork_fingerprint": "0d01937bc4574db5ca44b4069f084ab8ed5e450d7d5f0f7957ff31abc6d4c5b6",
-      "build_fingerprint": "164cedc76da35cf1a717dfb92846c892f6bb2228afe848a5b57d65337fbd23c8",
+      "artwork_fingerprint": "a50f85ec44b437fa6c99b4cb89aab27aa5f14dcf9623dc36cc07be2e0ebfa453",
+      "build_fingerprint": "3d62076cafd8df0b2c1031fbaa2ef2a189cb9805acce8c6ba4fa6626aa91e8aa",
       "consumed": {
         "swf": "782e81ea21710933b32e8c26f0ec6f92d8f9f546c1dfe2241d9413a4a1f3d71c"
       },
-      "delivery_hash": "a214fd122b44c625803ad25f06cab00faece407d5b6b9bd41e85d8e20d5d0aaa",
+      "delivery_hash": "6da7aaf7969b91a67fac0f919b104a2e05bbebd63a32e0c61af09cf9095a50ef",
       "manifest_hash": "245fa87e030f423ef00376dc8b9f793332663f0028f43e3983700dea76573a29",
       "recipe": "monsters",
       "resource": "hlbb2"
     },
     {
-      "artwork_fingerprint": "96dc9e543587b6bc52c1587bc38e454be63ffa5edebccb2c5a4d88712079c388",
-      "build_fingerprint": "52eb4a7155e74689358d5007b42a108490482637adc1976290df95e6bab3fb46",
+      "artwork_fingerprint": "21614a167cf603bd7d28191f38dd4577089d79f517d97e0b981a202896403914",
+      "build_fingerprint": "31abcf6faa0b9b1266773988c308c0102f0f300a394bbf473979c6607023e161",
       "consumed": {
         "swf": "1f8da1126a7a15e3f6057db99311ebf1711e52cf4cad738058d9f1a2c5ca63f6"
       },
-      "delivery_hash": "77b9ba668e4144d3791095593835c1bad0ce55e85c388908ad41f794259851cc",
+      "delivery_hash": "2daa832cfb89ec1867b458a4eeb840a49e035fecd73059ea2de23779113eebe0",
       "manifest_hash": "5d9aafbc85cb7b9d52c59be67071fec3d4221f98d667b344d16c02ba9356d33c",
       "recipe": "monsters",
       "resource": "huangjinl"
     },
     {
-      "artwork_fingerprint": "8d9260ce55b9c20455bb682485db23c3dc4d4173a3a29cc5f8b8f91237e2c20b",
-      "build_fingerprint": "0685a8b99c39cd6d38bfeed3a7e8467beeb82159bf10dbe9e1831791e411956a",
+      "artwork_fingerprint": "ce681a5df074a6ffa0c8113585a9f1728d13d67c4291611ff559e5850a972199",
+      "build_fingerprint": "09cbfce6dc05407678a0fefa293d95989977640de29a8b03bb57902e39b8c708",
       "consumed": {
         "swf": "3dadfb52e2fc944c2dfb1418d31ec101719388c7ff146e6fccc8daf0d9c9f5dd"
       },
-      "delivery_hash": "57e1f1414ef9a4224e9e446300b68a719efd17275e62bac2d9e06c6c579355c9",
+      "delivery_hash": "e279bb42f51eff61fcd32a5e54956c2cc2a6c29673ed3e64bb0ba12489d1ebd9",
       "manifest_hash": "5d84fa7dbee3842ee6aae57c4df7d7575bdd406f4790bcc49e5eadad18fc514f",
       "recipe": "monsters",
       "resource": "hudunl"
     },
     {
-      "artwork_fingerprint": "8dc730f107e6ed911c310f2fe5488ed3e4a72e107d1c1cb59b30e4baf41395b4",
-      "build_fingerprint": "2322ce789d8891853fa8db0cd3b89dd8d9fcd4b5a6ff16bd6b3e138373608f76",
+      "artwork_fingerprint": "f75460f14021ef289f58b7c838b60cbbd0348add6881f5d3ca8a030f7ec43761",
+      "build_fingerprint": "d3dd3e8b36613f2b561cd38ee8c61892af93ef7cbb45b935b69297b7f008b611",
       "consumed": {
         "swf": "362f2e3d0cda3feca079994fba50fd0d7226dc7d7857203148f4598f2a5b1dc6"
       },
-      "delivery_hash": "61b6fc9f411e0c0650b221bde16a0aee8deebd3d8b266ac3550673382c3a2f21",
+      "delivery_hash": "59605fc22e480608dec45297088b1503abb4cd8e1765a48ee6163eb1a1f59a73",
       "manifest_hash": "dc79ee9f96cab5267a7780a3c473de413906d545ca17b5f65cfac0e92f59906d",
       "recipe": "monsters",
       "resource": "hushil"
     },
     {
-      "artwork_fingerprint": "42f5571423545d6a60cf76674146510800c1f33316776c3b1240a65292ccab31",
-      "build_fingerprint": "695a6b160197ee030754ca59a2e0d64b5527b515fb948f748cd58cd3f7f8e396",
+      "artwork_fingerprint": "c61b89a37d657ef0a7b7e9655b2a05e1bd495fb7798f808564f6e9fb316b358c",
+      "build_fingerprint": "5395ec5b481fced48b0e30f02f02ea8e280d82f9f9d85235b1bce3b79da09fbf",
       "consumed": {
         "swf": "747dd7804b1139aed62ff163a0a61b8a30c383f66f88e4e5e43775224192b469"
       },
-      "delivery_hash": "be167c5dd10185669a50bf6f0c3345d0893211ccca01ea4b13cd853a344996d7",
+      "delivery_hash": "979b6d18fa5c985c3691692494c6bef46124d4fcc3fe1f11a9a9f4f62204e4e2",
       "manifest_hash": "eae41311715ad0496e50d5b9bdac260ce1ec792d8eb6f9180b158a5536cffa94",
       "recipe": "monsters",
       "resource": "hxjjlfr"
     },
     {
-      "artwork_fingerprint": "13163e5b13663a196c57cce05da4a5c085410e329bcffba4f440f5af0185f5ad",
-      "build_fingerprint": "191f832644715e31a67c70432225b2fdfad5a96832c5b946afe9bb8319b983d1",
+      "artwork_fingerprint": "ae1c00fbf083b297cf13017411aa33a8b99cd3f4807019c377cbdb311959c0b6",
+      "build_fingerprint": "c744b2a8b8f53c186c4120fedb62a6c51ae13a2d4a6ac7bef5c61aac79ac2082",
       "consumed": {
         "swf": "1e49248c83a27a33307e1be3b3a2e16b913f882faf70b810bb09588003955ce7"
       },
-      "delivery_hash": "b4ba9a0c03dcb4d4ed2b2bbd152cf1941416f94f83bac234cf3794c8c43a7a9e",
+      "delivery_hash": "885b673b0452beaebfcdc0c382385c1665e4bcecf208a1c94276f9fdde01ef5d",
       "manifest_hash": "5c278773f0421bb16cb0833ef120e1be96e111a1bf49fe19ea00a4339cb1d3fe",
       "recipe": "monsters",
       "resource": "hyy"
     },
     {
-      "artwork_fingerprint": "182cb50ab2ea51ba09fb4b423333af2241753ef443c4b5d6fabf51f59e84aa70",
-      "build_fingerprint": "63dfc91f4619b3b1e2deabfba6da9ba386f8e6ec1598584723a6c759b6cee0b6",
+      "artwork_fingerprint": "3bc939d3adf0e2380d1d799b0201a0388cc7f37b782202a4bc9d983b5dbe35af",
+      "build_fingerprint": "e5645721f42a17812066c7645d76ed845e280e11bd863a9cc18a87c553a61892",
       "consumed": {
         "swf": "7537ccf5bf09421055f53b19d712ec1b3a85b1a93199cc8470fa7840757d0f78"
       },
-      "delivery_hash": "ce7df1ef18ada81ee5ba0cd05ff95d7e945c68508786c7785c0c4c4ed24b1d02",
+      "delivery_hash": "b2bfc80b83f1a23dbcbf41ec6509b8c69cf584bac55c4e396fea973dc5751660",
       "manifest_hash": "06d6e0edffeaa13c3ee0e9e0f6f0d31d2478c82d765d8860484170076a8e1dda",
       "recipe": "monsters",
       "resource": "jiangshil"
     },
     {
-      "artwork_fingerprint": "a6c4836bcbf2c06e8a6b6f37ae41d4ed739e1657fc62f97495d7644021a1bd99",
-      "build_fingerprint": "1e203dbcbb2ae2a7a71e950f072aca7e14f2832ff7ebfc9b3a2920aed0c257b2",
+      "artwork_fingerprint": "3129355c410244a3170b8263cddb364d4ed02d8424101cb1a5860f9dc8016f29",
+      "build_fingerprint": "85f8f33e7c021a8ce2ba8c0cfbfb09e5f1853e9568ab4e781730bfe09921de7b",
       "consumed": {
         "swf": "04a9269c642ea18fcaf0168d2a37fc4e05b8ff077278daecfe6fdc4b28812a80"
       },
-      "delivery_hash": "8946b6a26384b7a02f7385b18c79edcd80a3783334811e6ffc14c8ae84164987",
+      "delivery_hash": "fd1a78500c86b0f2d705400338b044c5346b32b8831bfabfe4e1cfdde259d387",
       "manifest_hash": "57a6bb68bd2b810d457cad9a82e063e3f3cf8a5d9725bb3a97bf0ccb1c8fbd2f",
       "recipe": "monsters",
       "resource": "jingangl"
     },
     {
-      "artwork_fingerprint": "dd9011b08231ff977660cc6bf2424535d067a5f45cb00455afe086796cc516e0",
-      "build_fingerprint": "aae264ef1b6ecff0c3cb7717b18ee0b28aca59293512325bd9cc38e0877147ce",
+      "artwork_fingerprint": "83c19713112259da6edda46f11494d0e3d1a5591fc4545757b0dc9c2d37ccef8",
+      "build_fingerprint": "3c3c14b0d44a14e4390eff8cdeb8bf8741160d03db2d5197d37afab7f7979143",
       "consumed": {
         "swf": "a261658f8bab4020b22783f1bca1b00d82956b494eed254890c44e65ec22dd90"
       },
-      "delivery_hash": "1c5aad2343202db81c84b04897a6c8258128c71245ee48c64760de87a441103e",
+      "delivery_hash": "6438e9b6dd415d9edfc281c5e2ee65275bab77ca2a5bd733116c8f3857d2aa63",
       "manifest_hash": "6d1f6a338ab6193162be36165bb65948851a1b1da1249ba7b097f73cbb9f873b",
       "recipe": "monsters",
       "resource": "jkxd"
     },
     {
-      "artwork_fingerprint": "2b9e3f638c5e610e2819cd7f0fdef1386895a836c98c40a91a236a5953130c7e",
-      "build_fingerprint": "49d1fcdf83121b6b998defb8fbddf4e47ee8eb9d12dcb1c66b8879716367943c",
+      "artwork_fingerprint": "33642477632218a055ddfb1da1ec2868b72b5f1de7a5d4fe00c96ded9d2454aa",
+      "build_fingerprint": "187154064dd4c89044da53792295c2016adb248685ca185a64fe3f15bd567ad4",
       "consumed": {
         "swf": "928c9d293e299cfbfef2b0edfd8a96bf3f6317a39a6230800535f611bf12aed4"
       },
-      "delivery_hash": "bf81084e87e56c7f94daa481f57556b66ab4f514ed1900a180504ad57572c355",
+      "delivery_hash": "995888bf0c9cb49c2cb97d6516deea8acef94fbf751432c58475bac504933540",
       "manifest_hash": "3e481fb622b16b3abb225167c48c3a1d2dfba8a5b166b319bd9c9d59f67759d9",
       "recipe": "monsters",
       "resource": "jkxd2"
     },
     {
-      "artwork_fingerprint": "ea273b3e3528db07c234eb382c741fec34e517c1eedcbedfc8c8d1a82855c0ec",
-      "build_fingerprint": "68b46823ba357ba445e47f68dfe779b819dcebe72aadb7467e662e5c62ed9350",
+      "artwork_fingerprint": "0411c559b05597f7e674adb92ac7801359cf03185540f5e9dc65e36704fceb0c",
+      "build_fingerprint": "43120e82323ef48085f1c5308091e00f1db649b60cd8eeaf1b292e11dabcecfb",
       "consumed": {
         "swf": "39c0eda838de723edc3af3152c7b3f974a9905a0cea8781afa3ef8ba9a546af6"
       },
-      "delivery_hash": "e532d09576e559d1e604a588278c6dac8ec85d0075cbbfbab6a14b5c3393adeb",
+      "delivery_hash": "b2f21507baec53469d86b4893f5fda02db7bb3dc475540d6324fa1dd046127c4",
       "manifest_hash": "6c6ba0055b3b00b8c7feafd9b13b98d8ebf2d686bbeeb0011a7f8ad95e4aee3b",
       "recipe": "monsters",
       "resource": "jslw"
     },
     {
-      "artwork_fingerprint": "2de39f1558434d5b95c35a4bef4f85275d34026e822452f1e972377a229ae2cb",
-      "build_fingerprint": "c01e26e66c3ff2f231364ed19386abace45df5ef027f17e361316c8020f55179",
+      "artwork_fingerprint": "db64fef6aad33a6300b8c0e0a9783e53a6d794eaaf62e4500269fb856175bf2d",
+      "build_fingerprint": "9765163595c400b895e673a53d99c68b05d04c30b4dda23bcae3533183e9a369",
       "consumed": {
         "swf": "584afa2676b4a3b85665b4965add19beb6a345cc7839d33145f89eb4b8460c5f"
       },
-      "delivery_hash": "47cb7656735025c99753291c9b298a17cd5ed4dabf904f1506090510ee688c05",
+      "delivery_hash": "32363c280638f54dff255212252063da6c40835543ec1304eb4691ce4ebcd67a",
       "manifest_hash": "1266f6684fccfc96d2b2e9f67ba78e376a97807eec8f54069c6a8b880ae32142",
       "recipe": "monsters",
       "resource": "jslw2"
     },
     {
-      "artwork_fingerprint": "66a36b3af36fb60d86fc0b1aba89abb1dbbb5f6b31358e4b57fbb49394d65d68",
-      "build_fingerprint": "552eac61d17cd9f1b07edcfbabb15c590f22354947a301c6fdf0adbf61e5a161",
+      "artwork_fingerprint": "ab284efcd93df1971aa5feb96fa9e676e35fd19112670ff9b476811128445c73",
+      "build_fingerprint": "7bfeb66bf24ce0dad3b29daf05f30b8893bf48e4a3a4aedc571ecb644e53699f",
       "consumed": {
         "swf": "13786e27efe5d30d4e260683b327f07ad6896d3ca812ab6e1ef6f5d90f6673b1"
       },
-      "delivery_hash": "d29f813b3b0d9caac4a9205dd22e0070b9b53915139096adaa31090e8c48217a",
+      "delivery_hash": "a42a1ee85c79146df79e011b522fa3633a9d311fde88ca246fce00d077ca7380",
       "manifest_hash": "ae1e40b9e9e05fa01a3c8c682c9a1d4d3bac86dbc8f6ad0f9e2e9dcba042e2b6",
       "recipe": "monsters",
       "resource": "jsykld"
     },
     {
-      "artwork_fingerprint": "78c9a1b3d2ca454e33800d93a69de547dbb878228d15c92e0363cfc9da6a8c6f",
-      "build_fingerprint": "5f7a673ac34132f71aa391518214480a565c06727e9b8e7c2fa10c049dc41ac5",
+      "artwork_fingerprint": "0babc9b2871b8f6e5d1ceb432b490d7cb985d6b7fcf2bd3b9cc69299c3e59fcb",
+      "build_fingerprint": "74ec3c231b8957cfa999e7b279cc65c0b84cc9c6d489be703688815156a864c9",
       "consumed": {
         "swf": "0c9fa7d0eabab0e61270f45be1022b5dcc0924c3ae2771bdff34fc050b65b272"
       },
-      "delivery_hash": "a309e9aa9080ad714dfa404a77068b7b9d504e9576e0ff5d6125566ba9d53eb0",
+      "delivery_hash": "9a5ea2310cd21262239dab9251873126dbafa080ba34b1d67e5e51ebe17e6589",
       "manifest_hash": "c7d82dbf2e83c2ec39297a55d639c5b4f031786e1ee3976118e08289e851bcb1",
       "recipe": "monsters",
       "resource": "jxl"
     },
     {
-      "artwork_fingerprint": "13356face57212d2596e649abfd2260d9c9dde7f1e9695a4765972ae5852614c",
-      "build_fingerprint": "bbe179726418aa111651ae5a8de8cf4a5162605ebf1061c8936c71c1ef8c69b0",
+      "artwork_fingerprint": "c381bfefdfced55f45b70d0b614bc7e865cd66efba8aa7238871b9d3386e1586",
+      "build_fingerprint": "ab599ca35fe6e8a7e29eb9d992e523964993b67c9c0d58809b125fa7566d66c0",
       "consumed": {
         "swf": "e8d88ad89deab8859c03719ae827af08c7b8e8f8ad38d00c28dd2b008580d8ee"
       },
-      "delivery_hash": "e60ee47c0f6e0daa781a767a8bcbecb4c27020c9d4fc282daa7679d5f1eaf7dc",
+      "delivery_hash": "bcaf5104987cfbb48809c455ed21962d7db33bbbf5ed73a2a64fecebec66f4ae",
       "manifest_hash": "18a383982b6bb782a5afaedc0e507ef2b7c3dfcdd2cdabb4352025f657c061ae",
       "recipe": "monsters",
       "resource": "kklxd"
     },
     {
-      "artwork_fingerprint": "1cc4184dd3ab8c1b12b146de3c0326e96d9a83d08deb09f2ddde39d3cbdfb6a6",
-      "build_fingerprint": "7603565e3d23a4d588c00756d9da5617e7eae3459ee3ddfdd58f4379944e4504",
+      "artwork_fingerprint": "52be5040a5b7bf28901f3b996f10b65f2ea309099610f43a2511c696de7b2a9c",
+      "build_fingerprint": "45c64f6f770b561def891f6a995e9e1bfb427eade98768cb3d5646cd1d59aacd",
       "consumed": {
         "swf": "eb2481fa1e62c99cddc48289aee3d8908c93f20346662c71b8c4cb9336ab2bb0"
       },
-      "delivery_hash": "31536f907baba27a22d028c5cebfd89ea855ad9109a24ac050c9db82e29a0791",
+      "delivery_hash": "dfbf188b186c19c5a69aeb06902635799aa2b33ebcf1d2023dc47c0128891ab8",
       "manifest_hash": "0ca943a27dae8cfd15fd64d079f4c1606dec7d68bd112142385965bca5e15e8d",
       "recipe": "monsters",
       "resource": "kklxd2"
     },
     {
-      "artwork_fingerprint": "35a63697bb51be7e25cf47356a7f779a822c8ffea845b05e4508855a307b0164",
-      "build_fingerprint": "e596c40dafeb9b94a98c10d0e7c7e88910f646d644d951f20c87d8e03d6afb94",
+      "artwork_fingerprint": "b9343010d4ce5c84e296fd5b249c65e232b6cf793817753a4921bb4062237619",
+      "build_fingerprint": "a03ffcb0ce409fa1b2c326ad548588d60a9acaeb31e575fa7c6617755ab49ccb",
       "consumed": {
         "swf": "ef73d1c0c57da3a196e06ab154b60197e801eb52676b2b2330ece6e14a8ebc1a"
       },
-      "delivery_hash": "3cb7442e1ee2fe5c3af7e990791e01e12336f85b4d2d9b2b14be3b38df8144fd",
+      "delivery_hash": "d4fe2179983e8dbe38601ab6da232f46c0ab2199ffbefcac9d28f766671f2d8e",
       "manifest_hash": "008fdf20959150e1daae9a8f7e41aeb3c17cafd7a8d652beac0a0c197e40e528",
       "recipe": "monsters",
       "resource": "kunjiongl"
     },
     {
-      "artwork_fingerprint": "86aadd7cc8b068f7214563a108cf0dc6ed1fab963fe3e2a6f729df3a9c5dba8b",
-      "build_fingerprint": "9f9789858995b4d78b0cd108d952d2ca77e729db63fbe4a2bcab62f74eb01f7e",
+      "artwork_fingerprint": "7020b3884dfedd226714242a8017271af037d6fe3b70aef3deb7522ccf2c7dd5",
+      "build_fingerprint": "2bc4e52e5ed644dc89e2976a0ab09949f3530deef042c90456407f8083181d27",
       "consumed": {
         "swf": "cee66192156ec5ba113c9ef9f1a70993a7d77b60f19b423ba2bae033bee66363"
       },
-      "delivery_hash": "3e2f738db03f952019b0f666d93f39e1b71734976968da5a28410d4472a96037",
+      "delivery_hash": "16924394a024dc8f693e86094a9ec0c1179449ed2b0640c23bd3ae901ceb5933",
       "manifest_hash": "1bd14c0c4b4d33f141572c67a1ed77af6fdd3d51bf8d5b384b0a7badf8b55c53",
       "recipe": "monsters",
       "resource": "ldmfd"
     },
     {
-      "artwork_fingerprint": "75dbb6b799397aae6abfee322c96fa51339653ca0cf34e8a5017be080b47d62e",
-      "build_fingerprint": "2bf4577071eac4bfc9f18c9b8eedce85f69924fca42d8e362dcba2226a4f220d",
+      "artwork_fingerprint": "760dd936f94a39262b33a6984db8d62945caa762136dabb7abcca11771504abd",
+      "build_fingerprint": "dac256cf0bb46838aa39986a2a83e28896343a8a0bb6eb43f9e9b00122ba05b5",
       "consumed": {
         "swf": "6daedb894288eb5a8940d6000f5426623ae3323b57585c7f0b1d824f74d86d09"
       },
-      "delivery_hash": "85f581ce8e1ec10d88adffb647ff129ca21a0fe786aad78b2ed9a129aa15728c",
+      "delivery_hash": "b3c00efde45bc2205dd3ec1fea28a126fbe937e82765833d42a9160a6f3ed58d",
       "manifest_hash": "82763b71ffea2e8f063580f258730558e66cf6ed55ecbc979a8873853f1cce6c",
       "recipe": "monsters",
       "resource": "ldmfg"
     },
     {
-      "artwork_fingerprint": "e3fdb81ce37b3aecdb423311fa7e69fce7c1d2eb0b26cf68040306ac8942afbb",
-      "build_fingerprint": "aaa49bcd9f77a215fef34320a486b9cb06dd1c3dd5933272ce826e40c4fde523",
+      "artwork_fingerprint": "a6f5324a35da6e4cc773b0276f20e6919c0b62884609441cf9839d3f7f9ed20d",
+      "build_fingerprint": "2fbf12c61f54a02b7129dbedfef4fb19e9f65788adfb64e795185d81cc2df393",
       "consumed": {
         "swf": "17c931a948164494366dee22e71a325101890bf196b28662ac01e9f8b8f9e225"
       },
-      "delivery_hash": "e68423a222e17ba562c0de0700d8289e332f119b1390f17974b668cbb936ecf0",
+      "delivery_hash": "0c9a0d0f4fcf6d6e0771774baa742a2e35d1b4d86b47fa60c8903840d9045db9",
       "manifest_hash": "5e35bd4f07184ff820d6c2e2d14c61f8c0e3717719bf94f44e7f662957b8e97b",
       "recipe": "monsters",
       "resource": "lieshoul"
     },
     {
-      "artwork_fingerprint": "2a7d60c7ae0b0e4bdfe60467e98fc962b311d787cad2777b7b8b6854e9f39a9e",
-      "build_fingerprint": "bfd8f4cb6b94acdede1846f25ee2b8dbc1c1388b6f074a6804e36d587ebd11da",
+      "artwork_fingerprint": "d238a40fb7f100ff0aeabf0956fc5a6c08d3480f8f94dc28a4724a81b50c6901",
+      "build_fingerprint": "532f47ebad26e9141e12116b0d9b74b10ac562f7a6300ee6c936234c92de585f",
       "consumed": {
         "swf": "b40f0cc792641946695e483d222ed6e602d5f571fd01f098d0cc380683f165c8"
       },
-      "delivery_hash": "2b02b61725fbe4aaa5b1f794f94f672e67706abdf14c6abfc77dfe0f98b7949d",
+      "delivery_hash": "25ec8018f305c7205d24849736659d1fbc44f5d3569b3384d1c16cfbd424b0af",
       "manifest_hash": "0a397e4ff6e073a990fd16a4640afd52faadc4a6ade4c8cbb71027002ec3eda4",
       "recipe": "monsters",
       "resource": "lrggl"
     },
     {
-      "artwork_fingerprint": "7ef7495a879d197446ca9516aa20333420eeda13d79dbc710bd0999c8c78bd5a",
-      "build_fingerprint": "096b98a9402dec6db8868e3a7d0df3dda48712d127864bfef410322059a74046",
+      "artwork_fingerprint": "551e5a5194647cf589049f95e48b4015ef73f571ac27c460c80639f999806c4d",
+      "build_fingerprint": "0e0a3977e1434c345a9037cb7c29cb313d8725c360920a40354b8f41ee0135b1",
       "consumed": {
         "swf": "4d28ec06d2a624feb56aa7f9930ac756fff193b5b4cb0de5aa3bb4de36632d1e"
       },
-      "delivery_hash": "659440701d08f656d420395a00d968c52e2956224d976799a14e3096f47af8d1",
+      "delivery_hash": "cf38837c822c97a32b3267b8dbc1843866d40757e49a61ef0f7a660f4f0741f1",
       "manifest_hash": "bc028f5a8d26e0a17b98e8479fe439aae3e5b9679dfca57fb876c9131831a6b5",
       "recipe": "monsters",
       "resource": "lrggl2"
     },
     {
-      "artwork_fingerprint": "ff8c8cb4346551ee7123b89509b1c7397299f142a09b272d95b20935278b9be7",
-      "build_fingerprint": "fe740e32c43a42baba9461bded52464989777d3e59dde8bef214eae1768282de",
+      "artwork_fingerprint": "6d346c6a247c26cf8632fa92fe4ea70e22e82bc2101e1600090703b9a79ede91",
+      "build_fingerprint": "93728f8d0a4a26ac4580deee3089b91d133baf6c464502730d74755fb34be3f5",
       "consumed": {
         "swf": "ac293781168eace5f52851b828a485031c01aa2dd4eb7362a852eab74a62690c"
       },
-      "delivery_hash": "149446895ae6248714595505b4abaa76b7855c47120ee11fa6b15f96592ab724",
+      "delivery_hash": "ee06db2c84901c7876e49242a4e9d4800958cb82a180292483df0292f4f56e19",
       "manifest_hash": "3bdcd615f8c7cca05798420bd0f4f656f22cf1739de191dabb1f804d3ee49259",
       "recipe": "monsters",
       "resource": "lysme"
     },
     {
-      "artwork_fingerprint": "b3fff3a08dbc806085711b79e1637c0859f509ce40ef6e9d5a95e24d7cefda80",
-      "build_fingerprint": "3f071808c5abcef071d1d61a32579c5d34fe5ac306d3939cb85c6531a48596ba",
+      "artwork_fingerprint": "44a4f598614cac415336d4ab3caeabffa6e688d4e205dad90fd19d82ab74913e",
+      "build_fingerprint": "7f21e0857f3e2671ba0645f4643b7f7f0102792230e3e9ef4dde8e262afc388a",
       "consumed": {
         "swf": "6b27e15a0ae66b342e34837cbf131ffe8a96cee1e36d4333b5e3d7d44a3002f0"
       },
-      "delivery_hash": "1e73a63ff63f8e9818a7935d03964afead1c2233a1aaaa0ff2af0dd0885ed937",
+      "delivery_hash": "42f87858037d0804fa88d837361321cc52798b30c78fb455d9b6a175c76ff7ea",
       "manifest_hash": "578a1b9d26c5c8be19643bc2444d55695a1c39c8826415269fd1d330cd78f501",
       "recipe": "monsters",
       "resource": "lzlm"
     },
     {
-      "artwork_fingerprint": "417973aed1c417d61bcfba7af91251b6325eb4b0062acd54eecee409265c3a5a",
-      "build_fingerprint": "308a87d05f4e825cec94c150553a8c8f5dc582b67d630fbf7580a276dc9d5da5",
+      "artwork_fingerprint": "99036fc6de29717c1cf1dfdcf51f823453ec60ff2e9d9b8bbd285b125b71c37c",
+      "build_fingerprint": "7eddee5a041cb4c99a5c7c5e76a64ad1f0b2d044b8fa2d9094131c6d187fea1f",
       "consumed": {
         "swf": "5adc0a7e65f9d49190cddf94667ee744484514881ca00de4c751be2fb75c4bfa"
       },
-      "delivery_hash": "3fb83ccb44be682443226b2af4e3d6cef38f1cfb6d5651f7bc74bd380fa2f81b",
+      "delivery_hash": "9859b31332f7c627269b64705bb2cce1c523b25a367aec4b2689846feee712e9",
       "manifest_hash": "fc36f8541bbc177951d6c908944536c4f747e3c0747d2eb45d5ace6c5d96cd84",
       "recipe": "monsters",
       "resource": "mhxjl"
     },
     {
-      "artwork_fingerprint": "7986cbd414c66964de8be10b3d82e715a7c1f6f7a3de0dc0d45a8a6648466906",
-      "build_fingerprint": "bc86163f48fced7d798567433232510424ecf1bd3c8b3a635b0e2149cf6be048",
+      "artwork_fingerprint": "cc32ed2946345d377553a0d186aa0251de7ffda9eae97d72c4a946ef026ffe65",
+      "build_fingerprint": "23be6e5cd5b6716e23fa2ffaba17d0ea8f5285342b13a93180c0723100bc0cfd",
       "consumed": {
         "swf": "273f61b87f1f413a9c6ed4193fafb2300fb5c1b4b3f7978c5f34b6d6bd23a698"
       },
-      "delivery_hash": "d4441f46efa011807d08065efa69880bdae5bab68e7885f5efa876737934d0f8",
+      "delivery_hash": "67555b229f64ef08463ccee660b303c8dca129ae3099559efb3e706406b56c6c",
       "manifest_hash": "ede83bcf67b985ae35400701958ca20990bfba58ee63493462bfe96f59dd0784",
       "recipe": "monsters",
       "resource": "mssjl"
     },
     {
-      "artwork_fingerprint": "3276a4c055145a4d825a7e81424107b409671346c29f5b029ce7a685b3ad738c",
-      "build_fingerprint": "0b176c3386bc713851dd20ed7a48b472c7a16f46647ca35a0b844899f7e8e209",
+      "artwork_fingerprint": "e6d8806a0b7b8fbf4dc7b77460a2991317893e482c6c75c3dbad9afe098cf263",
+      "build_fingerprint": "7981012909eb8cb6246938936023f36d022a5e15b70b6125aa1c5ff4edc761a6",
       "consumed": {
         "swf": "41a5e6ce79d393e003209d26d4a2e2fdb46daa5dd6a3c7752baadcae7797f7d3"
       },
-      "delivery_hash": "7bc30f00bb658a8c17d07ee70da3c480fb854d19a0b063fdcf35d0e3e92147ca",
+      "delivery_hash": "54946510cc103d02ddb96ab0481dff12f315171b8b169328458b5f06ae08ec31",
       "manifest_hash": "2240142dc2c56df0df29697850ceec95d4144d3261e45a11f6db3e4998f28907",
       "recipe": "monsters",
       "resource": "nrzzm"
     },
     {
-      "artwork_fingerprint": "606b5cdad7698786a2356a8f11e5adcd4f4cc03caee521e86b9193aaffbf31ab",
-      "build_fingerprint": "30eb638ca12577bf6323aff8d383c53e0e03b8f8557235f551d29fc0755930ac",
+      "artwork_fingerprint": "c0367f724f31d57f1b46c80548fbb9c690b4833167df269e71dfbdfd4d0b5dfc",
+      "build_fingerprint": "ac588dd7d4fe0d8785191a7450765320f11f9c8f50923bd81f39785ff8003c1f",
       "consumed": {
         "swf": "acc400df331b07adec0c2e7038fb08aaa6631bc5e55dd8deff7a02a0f0c32cfa"
       },
-      "delivery_hash": "aaba4d6f02408b42fa27268ccef4648e7b1c319a3935db2a52387719942a4307",
+      "delivery_hash": "040c74cc8b67768765059d2197a3e43847493313ef5f598a16d008a078bb40d4",
       "manifest_hash": "40198168fb024290ad11426e8c893ffd7a79326a55a66bb74f1a5eb8a724e0b9",
       "recipe": "monsters",
       "resource": "ns"
     },
     {
-      "artwork_fingerprint": "d7cb18e7a578e0d882d0108dd500f69c862a2d66e99f0435cfb754f7cc15896b",
-      "build_fingerprint": "c2bea60a7d25b42c0ca382e16ea4e72892f79ef4beae7569c1a2886a40469f28",
+      "artwork_fingerprint": "aefad26e8f8633b0a07eae49dca028bf5de27c6d0c131994b9dea6ab77fac06f",
+      "build_fingerprint": "3dd6e550dd5b8b258974441785ff6ca0552e05d3e34eb6e944b3efd0b04e7cde",
       "consumed": {
         "swf": "c5ff0bb88df55891098ad3a44e069095825c0443f13b0b8364241f42680d7c85"
       },
-      "delivery_hash": "385c7d36004978441348325b74ae5bdbdb84e7f093d68a0fb1b2a650e3f3b163",
+      "delivery_hash": "cf0f37f97769c77afe0ff427b7ff8c9944337f13ea75d62d91802bb63e461369",
       "manifest_hash": "6ecd58e89e7c1fbe1fc7787006cb4ad71a28a915137d9002d2302c45a97eb9f1",
       "recipe": "monsters",
       "resource": "pkygl"
     },
     {
-      "artwork_fingerprint": "c879f9530b60746e92e34bc9ff2b4173eacc199d96a24c62278358ac852dfaea",
-      "build_fingerprint": "c4323e960ab9d44b93e9338b68ef6a0d1c71980cde8aec14b17108cf540de822",
+      "artwork_fingerprint": "b56ade9ca6f66ab075a813f9f543ec22328693f5d69a2649e78942d0f8f667bc",
+      "build_fingerprint": "a28542cd2e4eecf79085491698fc65c56e86a57bf6a00c8155c3dee65c938b5d",
       "consumed": {
         "swf": "9aadf01e72a68fb2bc294748f4e6d197b28d1073e6cba5b54e8b2562bcdb53d8"
       },
-      "delivery_hash": "02bb8f75f5b08f193f9a671ed94f19d568a599d2f87112673ef8f29a1033818e",
+      "delivery_hash": "b9259a38ed15cb2e7891051c9c5ec5988cc7da9ba62ae577c487dab415d365da",
       "manifest_hash": "9293f038978a5f5f8274ffd03ff7072191abbc481993641414e65a5f0b3c856c",
       "recipe": "monsters",
       "resource": "qzxbl"
     },
     {
-      "artwork_fingerprint": "7f6e19acf190ba1d4fbc49aa5ea93eb4b2fdbe2145c15e602e12c933af06b2bc",
-      "build_fingerprint": "2a14209d92261d2d1ebb82e42aa099799edf6e6703a257425db25915de6710ae",
+      "artwork_fingerprint": "f2445a792b5c084ad90ba80720bd6d380755eda3d6ae67014d6910b0045db28c",
+      "build_fingerprint": "5fc95c336bb1c2d8a857497361f573b08f42ff7356d100723161c9f266d6d1c0",
       "consumed": {
         "swf": "1a08da15e237b7ae6445293a6a679ee6c8a03175717486e7dd124f23a361e7d4"
       },
-      "delivery_hash": "c9e6e3aaef0fa08f7a384b89c99db0c026df90676ab141e48a1570a4fbf91d7d",
+      "delivery_hash": "d403cfd33b127d884b49ca636ccdbc4e826a5bc64875955e2ad5833e9f256033",
       "manifest_hash": "e12f2b8b2601ee1746b5d6e86f04ffdd85b20ac8affdcce6200b24e34cce1b25",
       "recipe": "monsters",
       "resource": "renzhel"
     },
     {
-      "artwork_fingerprint": "bec7b53976a6915bfffb474bde600cf06421bc26a457c618cdbca5ed278cef0f",
-      "build_fingerprint": "219440fd49336bd82f5ccb4bfe6c76441e674010ea3327cdff42fe70b600d369",
+      "artwork_fingerprint": "55b310ceca8741501cb8bdbd4bd6a1f4f31f3acdf7baabd3e15a31b6f1a98ccf",
+      "build_fingerprint": "17af877c1c6279b31b29851b4f866da95634311d77f386f7b4e5887a3f8cbc52",
       "consumed": {
         "swf": "6673bc6dd56cf60f63ba23b517d776bcd1e39afc23c806b2e8304ce97e08c2c3"
       },
-      "delivery_hash": "787cf6f18a3353d27a8b63853a4fe1301a3a980d87aae2a413c7ac301d089fca",
+      "delivery_hash": "83479b249c04ab0d0cc4cb96a76ea4faa9475e169aabd5ebab2e84b0754f4552",
       "manifest_hash": "ccdd59d1a95713c1fefd568ea64fc595e31ab13090b95047499dd1758829d9a0",
       "recipe": "monsters",
       "resource": "sdal"
     },
     {
-      "artwork_fingerprint": "12678b271e428822918b6c1bf644fc0bbab4b4b8d7631c565d7c8ab5ea2b5a00",
-      "build_fingerprint": "03f930a88dd2037e52c5cf3abf8c9bec72774a85ea6251acb2f3ee60ad3c382c",
+      "artwork_fingerprint": "17c17c12049adb355ec98f999e47c884d78e224a2693f5bddf50258b7b05c6dc",
+      "build_fingerprint": "58a87895e1ac0aa3f40c4252a35dad0c16f62b3bd9cc0992f767f5f3972e330e",
       "consumed": {
         "swf": "b12f8c4fed1f647de1685439e33a262b0e0dca33c3f1df5f5295468de232a5d3"
       },
-      "delivery_hash": "5fbcd7d146a5b03d627bf946a0036d0e2aa790025f67da4fabe3c37360b409b5",
+      "delivery_hash": "36c5530b8cb4a7e7de76b8698734a080aada136b4bcfa899ac8fa87fbb2877ef",
       "manifest_hash": "7dea77a1c2d96354833ccf1860556cb374fba4ff959d531581a815266a6d921f",
       "recipe": "monsters",
       "resource": "sdsl"
     },
     {
-      "artwork_fingerprint": "d27091cd2fa40a99e00a07be7f7b76741bf44c0da4bca4cc92cede0a6c0b63e2",
-      "build_fingerprint": "81c2fa727283bef1c94465ffeb4abc59fb1aba84dd2a308cf4b2a3bbafc034ea",
+      "artwork_fingerprint": "2a06f512c9ba01922425f8fa1a7bc62cbcd57301733314e131860e769a6a1ff3",
+      "build_fingerprint": "23f1b7c17c4ec8812df335b7982becb2c71151c0c2bbd5d23396ee4e15864fea",
       "consumed": {
         "swf": "14ecdc079f3732dc3e954974a51ca463cd90370483a3b3adbaf9bd37453295a8"
       },
-      "delivery_hash": "f3c77701a7bf6cd3d5b5fbc3481abd6c33b698fe38c1da3a69221425f849e51d",
+      "delivery_hash": "b85085e924d8edc9abcb4450f52dc9ff51ada27edd1fdba21567375e12d22e8f",
       "manifest_hash": "0996cecee459381b59a0e2f41349cf7c59f136922e39573f7e527b2ab4dedebe",
       "recipe": "monsters",
       "resource": "sdxhl"
     },
     {
-      "artwork_fingerprint": "2f0ea5b9c9df25becb4a482f65458ca461cb4a6d2ea7fc9c53fe92eb989390fb",
-      "build_fingerprint": "0c0342fa3c9bf45b060c62b1693a65ca1a6adab8af81eea9533e949b4e1a5968",
+      "artwork_fingerprint": "ce461747c9914acae8f00e1fccf5453fffe4b5b8b118f48cc468f417663f9634",
+      "build_fingerprint": "0e7c139d523595da1ec8f30e4ac4fd1f4ae5ee01cce6742d6e20211e81d32f7d",
       "consumed": {
         "swf": "ce34b02e4a93a39da831467d54ccdc226870524092a33fe855618254ea267b52"
       },
-      "delivery_hash": "4f3f7ad4cac98177f914ed9d4a0fc355c82b2b5d2f23222f6a18008d8f0c3e35",
+      "delivery_hash": "7e67db1aa67b35bd3f1e8858f13a3fc07fcb029628fb3e3bc591715e4d148b27",
       "manifest_hash": "267f190a104ee5c9728cefb73d3cc95bbd81f7c7bd64c4f2e4ae16b4113d865d",
       "recipe": "monsters",
       "resource": "sdxlw"
     },
     {
-      "artwork_fingerprint": "12e3cc1e3b3d3b1d4d52f4e33d02892793dc8eb1754e98e98de5f18e45b3ac08",
-      "build_fingerprint": "c1993dd81571d369ed8a06e52888ff21a3d1109db65fa5d699254b7c22782c56",
+      "artwork_fingerprint": "1a707a44ca3ef76ff559eec45358f7ffcaba1acc9d1d6e25331a222dcb5c0a27",
+      "build_fingerprint": "459ce13fb3814fcc33a511c72ecb94d3534584e623687826e5a54d066827d11b",
       "consumed": {
         "swf": "f531fe9438d671defbe792ca51caf2e93d29eab4fb106a878029d291703d74ad"
       },
-      "delivery_hash": "b019c3f7dcb55df2e782f5bf5efedf2f7287168d48d3834ecb3397be6de99e7e",
+      "delivery_hash": "ef625b0f1d6b61e7f34f272c30e2cc7e1745f4efdba2f5465373e04fdb878783",
       "manifest_hash": "af58e3c9c2ab4902bd4fd3e6680954de28021011e9907ddd28c884fafbc59c00",
       "recipe": "monsters",
       "resource": "sdys"
     },
     {
-      "artwork_fingerprint": "4b97e834a69b2b41619385a6d7d546823cf4a2c1e6eceb55f3089bb9ea3d5041",
-      "build_fingerprint": "264fa5ac6b053fba5c9d321dd501f7fc2b05e15bfb405ed777edc9b75908430c",
+      "artwork_fingerprint": "34af4515d07ffde0ab34f98bd0ed6768d3ee7f594c260af053dea983e87e87ed",
+      "build_fingerprint": "6616d910b253f1b1fae779e60f32a1ec24534bbff6c9baf8a2a2a8f4fd7abcc6",
       "consumed": {
         "swf": "771221bd9050d5ef3365c446e2988cfe61528dff3c792e536b09dd2295ad2f60"
       },
-      "delivery_hash": "6822ae25c0e262ad66894325869da335f777c21a7a0adc732d38aead2bec9025",
+      "delivery_hash": "91a056941242dc507c0129de7cf4433deb6ac14e5248cb7d1ba6c5f3d0867c47",
       "manifest_hash": "c6946edef04ad4c25ab9251f597f0542a95dec31ad16f06975483ed9d57bc584",
       "recipe": "monsters",
       "resource": "shamofeitianl"
     },
     {
-      "artwork_fingerprint": "b5263b108472d79a18906705007a744364da7bb043df87411d06629c06cecaaa",
-      "build_fingerprint": "50d0d4f8de804f92baff04a3d18570c27f3f05b678d7c075b9c1916be1afaf3d",
+      "artwork_fingerprint": "ed13393e08a6fde6e0627376aea1beb5d1a1e127b9cfea313d73fb60a6dc1b6e",
+      "build_fingerprint": "8e607bf963f2de4632793254e899a7917daf5c1ab4f95e58c78b39f12e0ad435",
       "consumed": {
         "swf": "cee971e19b0927f134d42ea45fe4eeeb0381676af3890e2073a3f5417123b2a5"
       },
-      "delivery_hash": "9e1a1da4433b2cf59341ff324630fe5dae23dd1f911736f4b78411a54a9c6767",
+      "delivery_hash": "0a97b041bb44ffcffc3ae14bd2310028b619e72c5d9d1266a943f4b414f34774",
       "manifest_hash": "290bdc7dc5c7d0c06e5f2e708b5934d380acc761f37490fcca0bac6b1f7a343f",
       "recipe": "monsters",
       "resource": "shamol"
     },
     {
-      "artwork_fingerprint": "5c195cbf6eb5352e13f4a3814b2674e85cd2e511f84451e2607c12e1259865b4",
-      "build_fingerprint": "d86bea8c08506e6d93d3d51974afc24634e1bf09d48fc4db9fc329bfd805e46c",
+      "artwork_fingerprint": "ac033275bdf3b3f05b97a2be36db41fcb8f33e35f49b7dadeefb40f2713b0b84",
+      "build_fingerprint": "ab443e28d1e133113bc5898eba67d5ecce665440c3f64dd25157af031173d20d",
       "consumed": {
         "swf": "1f3dbd1574e21ebf4469350d4f1ea878d4f5aaf519ec6e0dca4770117fbe24be"
       },
-      "delivery_hash": "57c6bc6987e9586deed3cc1448e5d00d37c5e9fac4f71eab9b45de6286c32fb1",
+      "delivery_hash": "a8aa58915d8e46660b8cb2d4e3ca28056d638063ab8b32303aba3b3cdfb9a84d",
       "manifest_hash": "2ae53a69fc4309dcf4fb7e7b30c2e872eee2a9bb5b980c91bf8ff177a18fa16c",
       "recipe": "monsters",
       "resource": "shanzeil"
     },
     {
-      "artwork_fingerprint": "764f796d42acb4fc8c443524a74a4cdf2a4cb35d6440d814f2e81b9bc682360d",
-      "build_fingerprint": "fe9a85bda8e23a22edd89c73aa2c3f87bc1bdbc5fa5b215061bbcaa23cf571eb",
+      "artwork_fingerprint": "45464aca6177e0e5a3f7715b2d0066acbf5c34d21ddf613d9b023a9f690f49c2",
+      "build_fingerprint": "4778470b73dc6956119b9a5d96b72b23e48f5d7e692db3635dfc7f28841d54db",
       "consumed": {
         "swf": "74a747f37bd0f6f2187af69cbcc747a2aeda16920e378c882deb9e655251c3f1"
       },
-      "delivery_hash": "56b12d8164f2eb7ce8475263721990fd66be4337ccc5f3093db3e49961be48c6",
+      "delivery_hash": "dce3143018989128218764dbd2531995059862c09ff70896b825d26a64f8bc6f",
       "manifest_hash": "ccc5f4dc7c55e9c4383fbe75c1a41df07d5adc63ec76e65dbd73ca4da325b9c1",
       "recipe": "monsters",
       "resource": "shentoul"
     },
     {
-      "artwork_fingerprint": "3733184413319ec508be6756ccec008e005ec65098f5fb2590f4fbdad9bcf718",
-      "build_fingerprint": "b78d9cd4fd3b70f367bfac81727780c575cfac233af91757b7092f4e081c4a7b",
+      "artwork_fingerprint": "610055630d58cf672a29652ed9b77a9e2c2c56adf1468a75654c1f499eae310d",
+      "build_fingerprint": "579dea17bb026b12f24cc31fce7c0861a0e77b1c15f1601e244fdef086452766",
       "consumed": {
         "swf": "b85604b79b2cccc7e6c14608f644f5d7a985613d8988012e582b4a7176f4d509"
       },
-      "delivery_hash": "048c6352b15c987a97ba5c7abe17ffc9d4cd14b2c20e600a3ec41d0b736ba386",
+      "delivery_hash": "94c7c78fa711663e085126c574ef2f6a12ba020ef905a3eb7e872d456076b3d3",
       "manifest_hash": "79564ab607cf6f075b1c2ad028a5aa2bf3998062ab11642798e9d0f574fa3c31",
       "recipe": "monsters",
       "resource": "smls"
     },
     {
-      "artwork_fingerprint": "1b953485f2643db63d5b76bc2b854aa5fe795987d6ca98d68aa659c1a17d7318",
-      "build_fingerprint": "5770d01f3c19282fc825208e96b12e67e1c6289b5626c1f43839e1c5549fdddf",
+      "artwork_fingerprint": "c4dd9b3077e2c7dc8a864aff4e1143624423b73f6e0bdb77e200454117affaef",
+      "build_fingerprint": "525c9462ea67200219184053acb967b0aa36ce402781657f5cef88bc58e8f44e",
       "consumed": {
         "swf": "6bf821f6292d03a9f83e043522d15a59864aba75a5791bc7aecaefc98dce1d83"
       },
-      "delivery_hash": "7042e9bf04825f654d89a3ad395c7f51d400a3a647450df2811b937246e395e8",
+      "delivery_hash": "cd2237372765ce85e9ba29938196943cb908f72b64462516a6b25e4433da175f",
       "manifest_hash": "9d1e6ffa575553c3477454acc29c12fb4ff787e49c5968000bee260244c830a0",
       "recipe": "monsters",
       "resource": "smssl"
     },
     {
-      "artwork_fingerprint": "f1e4ca004d0da7467c027f52bd32c8d1a1beb3729103f5e0dbbca5771ebf4cdf",
-      "build_fingerprint": "f34fa24d4c0cc5435fd180735cc9ca84e7cec7b076540bcc4f6e595b02d72118",
+      "artwork_fingerprint": "f8693782b609ce12d1af36a1d84eb85819ae6a7efdc372d4d0900fa286a14331",
+      "build_fingerprint": "7bbc36475d997c0569495a96d2615dbd1198a9e899520a496fe66632ed9ec10b",
       "consumed": {
         "swf": "6ba2beff48644aabb25c4c97a3ee585faec3e1fbdf518c342256dcdba953c6af"
       },
-      "delivery_hash": "45e9555a269581a8c8871e784f2878da5365cfbb58be4dbd8fa7564ca0d39124",
+      "delivery_hash": "3cf128d43f1a0e2f94d084d5136087c7621cb2824d406a79a326a916c8e0b8a7",
       "manifest_hash": "8845aae7c0cf6c9ba9bce13c18bd690e8f049b1aaec5dd8478ee04a5fb8e4ccf",
       "recipe": "monsters",
       "resource": "smzfl"
     },
     {
-      "artwork_fingerprint": "e13873ebde9c9beb3b8c51dff064c8a991566e208c39012d15032b5edbe04972",
-      "build_fingerprint": "f3c32d8561a56adeab53f862d97e5a5c340797dcd7649eebefe9aedd91637434",
+      "artwork_fingerprint": "f68349bb96787176528d1503c4701be9d7f98f1b5c4fc01a2fb8a09bf3cdd2d4",
+      "build_fingerprint": "1a6843a03c34a576855c21ad7a976a31d0a0913426e177266e3411923041adb5",
       "consumed": {
         "swf": "d505fbc967892d28a0dfb409b315263db028e1fafbd03a5c6decc52a8dfd2677"
       },
-      "delivery_hash": "ee6d4c0607f7b81c5002d2f37242c1a12a04309827aadb3d63441ad19f017b76",
+      "delivery_hash": "72980e65d9b3a61ef00af3454042b5e07a9d60666692f5e1f0ed79c2b28d7b4e",
       "manifest_hash": "c31a859233996356a1ed73198bd41c1aca3a13765f3b6eaecd65e0e27697db2c",
       "recipe": "monsters",
       "resource": "smzfl2"
     },
     {
-      "artwork_fingerprint": "c0a9740d4982408a8da748a908b29b0c12acf4fffc6dfd1fe6ecc8b231680dea",
-      "build_fingerprint": "06f3f8cc89fe2cde9973cef770c4621901d0f3188f5ca34eabc32007141e8ac5",
+      "artwork_fingerprint": "2611d19a54028130bcf8ed033416eb8fffd151af5164a72ef616dfd5b346da3f",
+      "build_fingerprint": "3ea381781e708983fdd7c366ec8fba408f251fb7aeb8cd38ea5a07f5d1708e65",
       "consumed": {
         "swf": "389728620bf58fcc3d84252004d887ca02b48f46bffb22632251a384e9c62e2e"
       },
-      "delivery_hash": "764b510be15e8536debace5d6d08c034ce7018766089436103e8453b6ff2133e",
+      "delivery_hash": "eff009f3390cdaa9344c53b747930f109a7a16ead87bcbb02932e3dd29e93a72",
       "manifest_hash": "d4e10f69ac8354ec15fce5ad8460e898f55b62e294f4ca828a236d54c4cfd624",
       "recipe": "monsters",
       "resource": "sujiangl"
     },
     {
-      "artwork_fingerprint": "79b1a2d7562ac20d214b51a9eb15f1a743bd0b4081043528a9a3a3b826ab1c0d",
-      "build_fingerprint": "94371bcd86b6ff27bdd1c6414dd7b52cf4ebe9cacd37ea91c6920a821a2a99bd",
+      "artwork_fingerprint": "a8c0a9af4d3b0ee9ae9bd4570e426aca2fcaacc41063272aa57449b61f682738",
+      "build_fingerprint": "cb6223092a19476c0382b931f3f074c7395ba620f31e28702bf41fabc5d859fa",
       "consumed": {
         "swf": "43f2048ed8abc497f906baf06441a10c3c1682b72d1125e07c263e09531ba5ae"
       },
-      "delivery_hash": "3879b0c1dfea5d3960877e6485f62c60b00007115e3653aee908f17cc3a84207",
+      "delivery_hash": "8288acded07b2f6b881a703b8d2c2f37696d2a6d49188158c554f220d6a281aa",
       "manifest_hash": "909f701b64449d241dbcd34f990d2ff0c4dc684516d0706281cc439c4e457f6e",
       "recipe": "monsters",
       "resource": "tanhuangl"
     },
     {
-      "artwork_fingerprint": "ee554978ebe1603353b685d5fdc34115f1100ec0f821bd32625fe3148cd1ea69",
-      "build_fingerprint": "da1670bb7e2d1f721e1ab4ff2eeec9e8e33d4a449a653b6c3cdc09150019d02c",
+      "artwork_fingerprint": "15e6b6217d967bd4393a0ab66cd3adb8eafdaea3abfc22c03ddbe50440dc4e52",
+      "build_fingerprint": "b7bb9aa3b8a65e3111cbd8955dab4847635069ee02c4fd4c4745cad9eefc6038",
       "consumed": {
         "swf": "58ea66369fa2cb477fe004d3986cbbbc8e4b90704576de15ddb84f017c7fc301"
       },
-      "delivery_hash": "6b7821bf63c1bcde155da9577aeaace5aea1816b7fa69b37cb2444151caa74a8",
+      "delivery_hash": "efb85340843577933d0ced932a4766b1e05c05c7b2cecf5cf0ff1aed065ee0dc",
       "manifest_hash": "9d17014cd99a8b6c043a38cb012d17190d98d49748480868b5b7588ec8f2e040",
       "recipe": "monsters",
       "resource": "tezhongl"
     },
     {
-      "artwork_fingerprint": "1fe9fe7afdc5dbadeeba2b3eab450aba74949a8219c20f8da0afa0f15e2cef49",
-      "build_fingerprint": "511cd1e4082eb2b3e017ebe7f8aff3ec39e0cede7457d25e8defd2cfdc854437",
+      "artwork_fingerprint": "ff182364c7a63887c640429c06c45edd685972fea0bc12252c125cc7184a1a8f",
+      "build_fingerprint": "717fd24e6a6019f1d61d3d7be24e79045ecce4ce6f2642722178e48b4d03f87b",
       "consumed": {
         "swf": "a51ec42f48718f1aa88f5c835184b9438a7e8f2f42ca0d7eb0d838bbc4f9161e"
       },
-      "delivery_hash": "f3270e52e1b503ca122f0007557c3169b7982531a85ac23f22b70aaa4ad27738",
+      "delivery_hash": "b5bb45869c7a432229a6382dab937f02ffc3f2d251e296967935c37a3015201a",
       "manifest_hash": "820a7018d754894a7290d27ee4a56a63488620b47d7fd5a285fbd95896edef6a",
       "recipe": "monsters",
       "resource": "tksjblt"
     },
     {
-      "artwork_fingerprint": "85cc4b803c8cecbe975a00657f8c244d067b31d54ae8dec77635038ec62fc2f3",
-      "build_fingerprint": "8d4b389444101f176712d001226ddb11302d6d2348000c2b2d2ae82eb89705b5",
+      "artwork_fingerprint": "0b3e15e8ef3d82ecbafcf8a6ddc92e4e520226dddfe3056df7680ef71848603d",
+      "build_fingerprint": "8a76eeacd14b770820d9dd1bc36300c101c50fc6fa2fcac722b48b9d4493bb61",
       "consumed": {
         "swf": "96a1679cc85eafb05003794caad0c31b2ddd9cbbae72aabd552d4bb8a360253e"
       },
-      "delivery_hash": "8a10dd47f0bbc7c93a3a2c0dc08cfc1198b7139149691c29c2f3ebe74957a5f9",
+      "delivery_hash": "89d0bd406fe8e77bfadd14e9b549f55e137ffad95208fab262cf587fb3171c37",
       "manifest_hash": "52404e6a11c6c2dbcc623bbb5fe0aa5064071af4a451a310d37fc941fa75fc53",
       "recipe": "monsters",
       "resource": "tsnm"
     },
     {
-      "artwork_fingerprint": "9832af636ed4decf6c8e42cac02a533874d2a961905ee0c7d922a9fb4ed03ef5",
-      "build_fingerprint": "1485fdbe0690eaacfb820dc906c359de2f692149b15c3cc17a97eb08e42c2e1c",
+      "artwork_fingerprint": "0a5dc4f54ccb8f1e2a612a455c8eff2deb7f244ee4f53dd393ae78848749de33",
+      "build_fingerprint": "344755f04a81fcc78369f74d40a995118f20ba8c2be9ab57890fc068ce43a1db",
       "consumed": {
         "swf": "4db1b862dcd0ca96e3acfae0d25ea48a5643e92daeb2ea5ab4886b52b04c9588"
       },
-      "delivery_hash": "d3f613270bc528f89e7e21951d7d33bb6f7e607034c34670d50578c8b5733fa6",
+      "delivery_hash": "2231cadad1c6f0de812dc0b62b031534a5802df2bd1ed989dcd1070fc2b43412",
       "manifest_hash": "a963c05f1a990f6f9f09b87e7aff64818ebdbec56c9b0e5ca7785f4aa0d65a57",
       "recipe": "monsters",
       "resource": "tsnm2"
     },
     {
-      "artwork_fingerprint": "d428adbbcd732cb4975cddf8f408f27b043e7dd40fb0e9cf64f448b733753527",
-      "build_fingerprint": "3f90760a29a2eb645d0b57c82b1be66911f644ceedbc8ad946b092f6e8a971bf",
+      "artwork_fingerprint": "0af342703a74d2aa03f508de2d76c879194b5a17c7a512670077ae90df3541e8",
+      "build_fingerprint": "8e2e74d3c6ede4a6f645bf0e1bab486f88d99c41b073f07e72f1189ad0e2e8ed",
       "consumed": {
         "swf": "125286fdcace2f9c911fb57b2fb23ca2b1e91af1225031b7cd68b2fd1cad3a05"
       },
-      "delivery_hash": "1d3b7df2a25c378275feb9f6f39f961a22620dbd22d9e78e9751b7f0ed6545ec",
+      "delivery_hash": "3a0b834384c26156286c6e709b13e1175ef28a33af0ef2e5fd3aea88a4526aff",
       "manifest_hash": "b9422bbb7cc7ba0fc102eab0a5672ba1c8f332101c581010f1929d181dca5d87",
       "recipe": "monsters",
       "resource": "tufeil"
     },
     {
-      "artwork_fingerprint": "8675fb36acabd6dd72bcaf90b54177c3db20e38345290f475ee8b6b31db90553",
-      "build_fingerprint": "79f9d73ca9cc4672ea4aead916001fc9fcaa001c1e86990b39b6b5207b12d191",
+      "artwork_fingerprint": "11dc2db9cf62cfc093d74fe11e5bcbbe50dc8d738b6ce68c08af4af8e9215e07",
+      "build_fingerprint": "99783a8a999cdedcce25a57c9ee1214d73e615f74882055b2d6fc5051d8553af",
       "consumed": {
         "swf": "5817615b6a9aa89ad13c1bc194e89de7b338d23cc2bf2fc8e261269723817954"
       },
-      "delivery_hash": "4c1067905243949ef9bfa32679ce56d8f7bde927f68ee32773de4f0d43d132ae",
+      "delivery_hash": "387a0942965e2ade5d4484dc2a6633dc658f89bc165730c63d3e8cf34acf77f8",
       "manifest_hash": "8adb07bfebad4055e520fc6b8086a12f9f120b02a854bb9d07c8f563c448defb",
       "recipe": "monsters",
       "resource": "weisuol"
     },
     {
-      "artwork_fingerprint": "8c23475f6c719a7c55fe9db99fd3f9618b69f14db5f46401d21d630546616294",
-      "build_fingerprint": "ea1487575fe87e8121b2a1c20496ffaca44916c23611c39f60118a439ad2c71b",
+      "artwork_fingerprint": "0f21becced37acc03177f18fe8cd82f1177bf47b1c97bc264e1cd251bc677d68",
+      "build_fingerprint": "908d96502ccebf3aee74f9a7ada266a8678a089f469302f10bfd4a1f1e47637f",
       "consumed": {
         "swf": "f3fb0640d30a1b94ae4a8c573c0ebec51e9eb36ede28b25d3a2503c9683f7909"
       },
-      "delivery_hash": "ceffc120dd94b672a8a358adfb794343c9ec79c3bb8a2088615b680bb71c1956",
+      "delivery_hash": "0c43d3bdba426bc28422bf58a042932b3a37f3da24325648b8ad42f93638072d",
       "manifest_hash": "509a5f2e6679200393e75c282f16af0d68a6c23a7867a99bb9b4feeb803a8b39",
       "recipe": "monsters",
       "resource": "wjxc"
     },
     {
-      "artwork_fingerprint": "cc0c778239f2c8ece6eb70e05aa9c2dec164258ace18812051c733d9c27f6731",
-      "build_fingerprint": "60a0a64f876269c0b080314db0a17e9d5a47d31549281160324e5d8538916a88",
+      "artwork_fingerprint": "05588f12749b203fd1483816992053ec5793071ca835a8c4dd077506f7df3767",
+      "build_fingerprint": "92fdb88e12a70d3f5fbf221f2328203eeefdf74176059f37457ca430610c4b6b",
       "consumed": {
         "swf": "05ca1e645040b13d9dba02b3ff6fcbcc9c2823184d45d9abafce2a9dfadc8fc4"
       },
-      "delivery_hash": "1e648c7172ad41db51b0ba1e7fb628c22e59e3d41f347123c53e1d2793d9be0c",
+      "delivery_hash": "799d50322bf968968022f55387351c34371f49894adb67908365c28676eb3360",
       "manifest_hash": "7eea5ea979105fd79e4e9538331ad845f653a18fea43d0d4b337fa3296ede0da",
       "recipe": "monsters",
       "resource": "wjxcw"
     },
     {
-      "artwork_fingerprint": "e1e8c24fb6ca137bc73156817f53c0e95214bd76066c56a4e6a6962dc7212e36",
-      "build_fingerprint": "e1059b6e2c640cf17db33035fa9f975d5ad60e61b03006f4b185d70f9672427a",
+      "artwork_fingerprint": "3b816398bd5f1268eba5389644f3e22a4820e150c085def977de9ec672c768dd",
+      "build_fingerprint": "18ff626d4a3bfb0d11290fe8d88de4e05a88f4ce2bd595e48390ef81cb4ff922",
       "consumed": {
         "swf": "f92f5a872562135b2c6e88de7e9a8d5046a8733242ef8beb81cf0c9cc7ad5a85"
       },
-      "delivery_hash": "e3bc04872407a4cd5cf95a53c7f6df1733f63b581bf38791695a61fc56f508dc",
+      "delivery_hash": "a05366cab95badbdaeec652e16e07a2c2b0a9fba25ee8f3020ab1fcff042e401",
       "manifest_hash": "3c901fe33ecb6a9f952630663fcc8d6cfaf7d45b06555d6ea08289cd5213ba62",
       "recipe": "monsters",
       "resource": "wkl"
     },
     {
-      "artwork_fingerprint": "1f994ba15310eaeb84c9e895d168097790eb1ef227e96ddfc0e15a148385f2df",
-      "build_fingerprint": "41aac84865332eafc786d928556af7aac42457f8c63f54ac917355e52d83a121",
+      "artwork_fingerprint": "cfa5d3d648e80245c0cd4c4ac902a0bdf097f1ab4ea3180aa6655b73a5cff48f",
+      "build_fingerprint": "87f3c8b2c12c345fe40fed63b51bd148248f380bcfd17cb3952dc322d43f2279",
       "consumed": {
         "swf": "083021c68930a63567a322226442394a2caa978ad295a2803f807abd0e1b0c5b"
       },
-      "delivery_hash": "b622b6bd32f9320673155f8e58c40cb20cf49bbf80ffba7db97d848ab2eb7e5a",
+      "delivery_hash": "7cf41fb9399fb0da40ed1b4d23e6c5911784832f76ab37b7bbec44d00d99e8b2",
       "manifest_hash": "f38a841a0d1526caf1c85bc97de4e694f1a76064a08884f5f48f494b439746ee",
       "recipe": "monsters",
       "resource": "wszm"
     },
     {
-      "artwork_fingerprint": "d5e539e14c4190ab3cd967d0d391e3bad535d692b92a7c2a935c3f510a33b2a1",
-      "build_fingerprint": "a766525caab5890535aeeeb5618d91b4d86661bcb6cbe1a30583e3a5515e2c91",
+      "artwork_fingerprint": "f92f75f620e9e89ae4e1cf63ae57377257c2f9053a68f93641618d5cbf0108b9",
+      "build_fingerprint": "0f6af0f4fe06bc075a628e2c37e1d9df229babff2915c1527e11bdf41b70f202",
       "consumed": {
         "swf": "aee88fef218aa75f7f05c2a844877616aa5f5e2c7933db72656bd29167b1fc6d"
       },
-      "delivery_hash": "66dc3eb4a33c655ed22a798042ef60c520cab669238494cfb71ef093e5e8f0a6",
+      "delivery_hash": "06c36977c67dd96d59ae3cbff2a93b6cde343d09fd3b219b4d84b9de68c0a638",
       "manifest_hash": "8c724934daf28941e150cd35b7ec64e76074d0ab9e5229d04fe81e8e60676fa7",
       "recipe": "monsters",
       "resource": "wszm2"
     },
     {
-      "artwork_fingerprint": "3e34035203bc743dd9c11408be8a0a5779545a04b14bdc11efa7e030c9d03ad9",
-      "build_fingerprint": "19ba236984d78e4ccd794aa094e6cfedda485857063779400a3677e9587644c6",
+      "artwork_fingerprint": "424935ac5ec9a795e5e418cedea699cfb5dcb3ed25519453d11a1769b6c7c2e6",
+      "build_fingerprint": "6616b824c870338225f972048f5815921cc67afc8b47bd755f0095dcc1d70767",
       "consumed": {
         "swf": "e78616eca0d5282d6036a0bbaa6e1bdfb81c822cf126dff8fb3ede88cfc3b33a"
       },
-      "delivery_hash": "639a645173d2084d557fee9651269836464bb42da744952714e69ad11e14a020",
+      "delivery_hash": "15655b1f41031ce3952a849383af13a20765c119a0703486307f52b9768cdf0f",
       "manifest_hash": "099c835ab24492cdbdd53918d202d6f492047781c929b6975830f783fc3e5b22",
       "recipe": "monsters",
       "resource": "wushil"
     },
     {
-      "artwork_fingerprint": "78824a035b8f6a089a3e0f700838bf2093a7dd27c5cc839e9d799bd8029d7ba2",
-      "build_fingerprint": "02d597c86975b09ce9419b795fe5b9714705997ecca86dea00e48d447fcbbed2",
+      "artwork_fingerprint": "e4ed2afe2eead90c546b090255fd6ba429a9c363df82d8b5cfaeae0e12e729cb",
+      "build_fingerprint": "cab49e0623578d3431e24039ba553a7be1bb62230eb1f7f392bc4713177e7ff3",
       "consumed": {
         "swf": "2ea56f66743c23b497a39575946191171c030befed1d6d3c32c52a56512332a4"
       },
-      "delivery_hash": "0978d777a333152ea1e6a207eeb69dc87880be9ef08952d2a0e07a3510fb39b8",
+      "delivery_hash": "d37a00b3a023e7cb330d885372e9a0c925532befa53172ff0def12c5e4f0b42a",
       "manifest_hash": "8608427b880ae59acae7655f4e6369ea339d108d4d7fb2c94e6cdc2839bc8900",
       "recipe": "monsters",
       "resource": "xcwad"
     },
     {
-      "artwork_fingerprint": "c9d6651a7592c895437b20ae5278287641a955a74cda1bc3249beaa59a9e3c8e",
-      "build_fingerprint": "4ee82b5ff3ffdb5f09dff10fb1f2051c12c94dee10ca1412064f5bd94d785b24",
+      "artwork_fingerprint": "ccec434d23e9f8dea76512bb2eb874c6681da644696e3a7e90fe98787dcc5eae",
+      "build_fingerprint": "092edeff9b05c69b73088a19c81a4a08716ff905f5a5d390df66adeee4844d69",
       "consumed": {
         "swf": "d295931060741949cc18e14235662d8cc485cd6c76f0e28a9a48b9e1c9cbab9a"
       },
-      "delivery_hash": "28568ef276831e23e40becf765c376bf69353a4d90cd195e681130aa6bfcd11f",
+      "delivery_hash": "f2c86def37668b85a2caaaed0418cb3be137f240aacc3e2f5e0a830cfb8b20d3",
       "manifest_hash": "6bbef6e4e8c0847353a010f70ef18c40386bba893bc6783996776a6bc21d9db5",
       "recipe": "monsters",
       "resource": "xiangpil"
     },
     {
-      "artwork_fingerprint": "2bf4ede4fdf3f4187da52f2f80a497a2b99fa28ded4a470fe2393ddff52743c6",
-      "build_fingerprint": "ffb89d6108dff06da2a7d1c03cef3817dff2fc7d5d8add538eb398e37b92866a",
+      "artwork_fingerprint": "448fc7b9feeef33a902e7fbeaeedbf16d2a3d13025f0123c471f3e35b8430f95",
+      "build_fingerprint": "7431e48c45f7968395d71c972554e88a5d1198d45ca698dfa6a0277f989bdd0f",
       "consumed": {
         "swf": "2a45f62c8e0cbcf8f97e86ce3fc986e23888417bff90eecc12b5c302b94ccb2d"
       },
-      "delivery_hash": "837fe87a16384ce027d6c0ce9e5c7e7395aa20a3338bd84861a827b8d5c5edc6",
+      "delivery_hash": "4fc3df49b1752c888ae9473b0ff5a84632429bcffe25a7cb44d84b245eb81f91",
       "manifest_hash": "aec317daf378d9e93909d4adbd44a1363947d7429aa71f6ce6e4c68d258dde61",
       "recipe": "monsters",
       "resource": "xiaochoul"
     },
     {
-      "artwork_fingerprint": "a52796af96a4e49fe97dec20aa4d930d69797dde989fbe7d106d9a3c8800cb40",
-      "build_fingerprint": "54d9cdd8f761ecf63a1116931c636b9f4b77d2cbf7081b019cbb6ece6b9e1945",
+      "artwork_fingerprint": "b43c37dbd85e1a5f6252b10b12d944dc30dffc343d27771ad2ae64dc7ae07ce7",
+      "build_fingerprint": "574308961659a6c59ffd41883dba63416dfc501b018c6cf5baa400d3a08ec260",
       "consumed": {
         "swf": "4a700ad3ef841a555b5623675fc4af86bb09604e79efa91fbcf72ddfd3569838"
       },
-      "delivery_hash": "0840ae9370cb1bf4f27176a086e89ed56c067f3b62a91c5ccb3dbb08018a225c",
+      "delivery_hash": "7f0c5be31048205ddea18fd2d143c201cba97451f31be367a3abb041cf4572d4",
       "manifest_hash": "7618333a148b322d08b7080902278a0be194444b9adc7468152f4530f23e085b",
       "recipe": "monsters",
       "resource": "xiaohuil"
     },
     {
-      "artwork_fingerprint": "b70427a4a9cf7bb34fa9df38d33a68b94f9f2414ca17113dde238c2e32bfdc7e",
-      "build_fingerprint": "cf2c96e820f9445f1ac75d94fdba95b9692b90722d5234807f5331c8117f7f8c",
+      "artwork_fingerprint": "da09ee3a942cf2e5354addfb47d7bb167eec59a52ac269ad895f3282a8e3a100",
+      "build_fingerprint": "883e2d52db6b37456d944e65bfe2e2749c636ad855b5fbdc158035af68ebb737",
       "consumed": {
         "swf": "6726e797f4dcdcf287d6e4d2cba5fe6d2e3cb70dc6f6d715a5e8dc8e490fd60e"
       },
-      "delivery_hash": "8c20ac4767fe46b0eeda5b2ea28ec8e6ceb9bf13f1ec1befbf17efda8a481038",
+      "delivery_hash": "0f4ac08de836d7f5b574ebc587618c168bb6a2cc9206067357ea2bf70abaec79",
       "manifest_hash": "b363315bf0d3354bb8cbd1d16570b875df22977792d7e2df85d4f61d0329663f",
       "recipe": "monsters",
       "resource": "xiaolangwangl"
     },
     {
-      "artwork_fingerprint": "47d838d9d768b11fded4a140c236bc80b2a330bbc40ea7e3b8b0b1395455a0f2",
-      "build_fingerprint": "dedb06ec0c0e15c1bf89727d8fe2c84d686415c4661988161b026cf0b8945314",
+      "artwork_fingerprint": "fc0ae84ae02633833d17b8d91ae14359933f16af71375788c09e96fa6ba8956e",
+      "build_fingerprint": "ec9f832fcca90c4118789b1a7b0a44d09247c8ac529916413b54f36098a45b74",
       "consumed": {
         "swf": "b07d6282155923d8c0d87218926e92298c5fe3015901546c5dfa080188b7f4f7"
       },
-      "delivery_hash": "9d39e8ec0bd68f3ee6d3439ccd8e21c156b7142c7356eb93e88038499290e3d2",
+      "delivery_hash": "99ad0ec16df9fe166def72b711b9ad5e8e211dec62c21ab962cd0a16bb3009ed",
       "manifest_hash": "8f9a9e4e75a5cb4c7564375fa1d21f8f14dcb0e5af4dd5bc95f8415f5aa1598d",
       "recipe": "monsters",
       "resource": "xiaoliyuqil"
     },
     {
-      "artwork_fingerprint": "e76c95ab67316262f4887b66c5ece8a25181153b1ffe5f1972f560938785dc93",
-      "build_fingerprint": "f9b0862c6e45850fdcd33a8dedea9b3dc3db56eb37a20f5c671c834b563e92d0",
+      "artwork_fingerprint": "bab3c12b1fa3a1562414b056431392ea690723e5b197f863554db1e4183fe99b",
+      "build_fingerprint": "146190bf755b0f98b0eb5eb9d68e2b08e13f560c1b5c4d57615edbe735bc6f3b",
       "consumed": {
         "swf": "e0adfb212ce01ddf5113707aee578fb75e179b0eae8580f3a42fdd082ca24052"
       },
-      "delivery_hash": "0d0d2f92ca9143538f70974d54082a3f2f79e11b18ba4d59de6cd8fff11d82ae",
+      "delivery_hash": "467e7be51be6ace07891e8f5d9c9080adc497b62ba6ca75d67ec6432ed3899d0",
       "manifest_hash": "20e914ef1975a221bf1b6c6f6a765cac0c3f3131fe1c4ed762b8e141c069dc82",
       "recipe": "monsters",
       "resource": "xtxl"
     },
     {
-      "artwork_fingerprint": "5748bcfc4edbd000f382a128ce114fd0c86be13b7096cd306e81dd357f8a1a58",
-      "build_fingerprint": "d40e2993fb4ae438bf202a0c123a928399d765815b0f3b36e234a352bbe46a7d",
+      "artwork_fingerprint": "33fa3ce6404f837a02d5d85979bb284920c906954d88b64ab49162c4c2210a9a",
+      "build_fingerprint": "6e382fbe7e526f680964faecc99651f87bc0c98be2f2e66255233845341a5b36",
       "consumed": {
         "swf": "ef6ea66ae194c36359989284cea8844c09276d6843a71f5d3c455e853837d598"
       },
-      "delivery_hash": "78d49f596020081520b911f019ca7570957787ae9fc4ab88e1e0d708b991f9b7",
+      "delivery_hash": "92f9de7118a94efa0b8a54959be7e905cd61b015cb27408dd685032aa0e6e9c6",
       "manifest_hash": "5400e0a6bfacd6164187fd44840c9604ee554d1227ee2627ab3a7f448242c7df",
       "recipe": "monsters",
       "resource": "xxgl_1"
     },
     {
-      "artwork_fingerprint": "e546fc23afdde5216c9b88800c2c69cf87563d875f4398db3e9a7bccd9a7d273",
-      "build_fingerprint": "1e482074f9122d77bf57784068a8005be2b7af56819273e59f5f33b4fe6b5447",
+      "artwork_fingerprint": "0e0a1757ce742723fbf7384956034cec0f77aa7bbc6215ae462b6a5e779780f0",
+      "build_fingerprint": "d223a14d4079984d0fdabe572823fc5111aff0b831c852e51ba1c40dedd481bc",
       "consumed": {
         "swf": "37a2baab665b2630d9df9e56aa0b48e12d522dbfb3e5b3118a4fef93a2bc7db3"
       },
-      "delivery_hash": "0c864976bbdd2295043f3099cf74e3c9caa58fa1959486618919928b8d7723ae",
+      "delivery_hash": "d59795bdc16f39ae2bfa475d897768c75fdbd5aff726afcc9e6e127185c1c481",
       "manifest_hash": "eb18c6b1da6013529e25df4cb649648750838ac35702e9adeb1a080745717646",
       "recipe": "monsters",
       "resource": "xxlw"
     },
     {
-      "artwork_fingerprint": "cfe28832cd9b783d84bc8281955c18b9647accb6525bb7b49b761e5d1665b52c",
-      "build_fingerprint": "4e67631a581c010f679106e24a42de34243bc3d32532edf1c7000f52dfb038e2",
+      "artwork_fingerprint": "0b64ecabc35adf5532d195fb2dd14821c30efa86ac4174efd70d46c7435ddd79",
+      "build_fingerprint": "3b1bd6a49032a26d9f104e2289af4384fb5fd7820bb6bba6d218c2cf29838bf6",
       "consumed": {
         "swf": "869d5724f9c610398a01e47702f4a533a6f21bb5d7ecc5c2cd130b371e124e79"
       },
-      "delivery_hash": "b8f0f4efff380cea63415a531b49144e336ac0c0bc1ebac236648d30ecdd8060",
+      "delivery_hash": "74d30543a1c536c05e4f3335654c75f7e9bf2af32334e48632de400ce81295ee",
       "manifest_hash": "528406ec8fe06b8bb14b5d021e25d18f79a287f6e4ffab5a5d6e4c1e83860895",
       "recipe": "monsters",
       "resource": "ybklr"
     },
     {
-      "artwork_fingerprint": "498e0ff7ae37a41dcd8bc4a6c6685db95571dda9ed495b2b556b251a4af8de69",
-      "build_fingerprint": "abc3800067c783bbd06d29e6bee6e5ac1e200090e78b1c59a759b651a681b4bd",
+      "artwork_fingerprint": "2199920292feb120d4cc1c1d587169b889dbea94915db4c27073c3f14323c12e",
+      "build_fingerprint": "1a9aaa0af5b26d145f40d0f24fa19945652a7ad68283ec71d9d09f9a75031737",
       "consumed": {
         "swf": "7d3c4fda53c8109a1ccd826be1704654273623e88cbb4303dd63616a40951f24"
       },
-      "delivery_hash": "595688101a582d36c07acc74e60bb36baf06850905f6e2b47b879e2570feab45",
+      "delivery_hash": "188b106a3311cdb91288cdcee589f57b2adfe83812ef8786f43ccb86e4be734f",
       "manifest_hash": "e5ea768203bae5eb9a69e15d942f6409908b6a998ad3f52109a7908daff1984a",
       "recipe": "monsters",
       "resource": "ybklrX"
     },
     {
-      "artwork_fingerprint": "ef7067ce5850c249ed4a2890db2f18862c1f9a7e99c3459e500b7a5b719ce326",
-      "build_fingerprint": "760a863332ad86b84e0f93a7ba05b3963fea5c418baccfa5961d0db4e7b25142",
+      "artwork_fingerprint": "383fe1be025b6d46b18d1dcef0acc39174e6d7f6154ab80f7307b829cb9c50a9",
+      "build_fingerprint": "72362cf2b750706c493ae98bbc06ab389d0a62e1ba7cc81822d13fa98641990f",
       "consumed": {
         "swf": "0f9790152361fd0b04e9f4a7bb0649cd249e214acd029573bfde299a6ace9a53"
       },
-      "delivery_hash": "423dccfff2b8a541dbf91a9a13a0af7206c89496150d447ab335d2191166ec32",
+      "delivery_hash": "9a8335b9ac948b92ad47b2c6f58cec4620a55fc14571a8a2c7a3b8e0f7cfc094",
       "manifest_hash": "832fd5e23f2fe01f211b66cc28eb308e136ce2aefd08f4044c724cce8690ac88",
       "recipe": "monsters",
       "resource": "ybklrXX"
     },
     {
-      "artwork_fingerprint": "d3759ca3cedb2bc52a1bf6301995fba351f633db8f1db14d050412c1338a4835",
-      "build_fingerprint": "a80cf485d183eb5983fbfcd54922e58fbe85ccde01e41fab35962739f05d8bf0",
+      "artwork_fingerprint": "3aec76ce2594c26c1d6d901f4cbad6687c98317298bb13ae4ef3869eab8d6d3e",
+      "build_fingerprint": "67b883b95d4cce92393d65bb9b2ec0f50f17c61f635cf059aaaa41d45c2816d1",
       "consumed": {
         "swf": "ba43e7224eaa13c92f30d7238e12b108da10b72f089796a4c0e7934eed5ca521"
       },
-      "delivery_hash": "da7147b3d3313b2ed337bdee121d7e5616b02e821c690259a808704edb1c5b64",
+      "delivery_hash": "37c77b3a0e26a26f05ad82c498e11fae420ea1d18509d1235af1c1e9368502ef",
       "manifest_hash": "3cb4912f1b8c9bdb9048563edf155bfc8b2bc24821c68dfcf8a7b73880e83700",
       "recipe": "monsters",
       "resource": "ydmf"
     },
     {
-      "artwork_fingerprint": "67c6cafba0342271a47ec7028005e417d24caf78b8d078e9f7647bf64ed37146",
-      "build_fingerprint": "50af81bb14258e153899dca9185c8d21c8e7b622c8152aee481778e58b359329",
+      "artwork_fingerprint": "374f8229e69092ebd076b1228281a2614de8ef583c084e9a0dfe79d670f437d0",
+      "build_fingerprint": "f4f7375f7e808f7451dbaa56e4b8485f9bc574a44fa3e62aa8c8781b28ae65e6",
       "consumed": {
         "swf": "bc6cb59a1cec2f4db0ad730f9debbd4bc4f32fdca472ab8cf398f6453ff64763"
       },
-      "delivery_hash": "26014042fa109d54feba99861cbbd94a47f330cb43f503f9cd446bd914ccc2ae",
+      "delivery_hash": "b5b4ab7571a2c9502e901b1f6b1c1e655c020310fbedd46766cf5c52e9d9d89e",
       "manifest_hash": "1afa6faf3a97289b4a27291d054b2927cf7e02ca68c8dcf1ab24d3d3564b81c1",
       "recipe": "monsters",
       "resource": "yll"
     },
     {
-      "artwork_fingerprint": "67c0cf1592e36ee41161d24924d9d3a7ad74e859c278546be8b5cc421f135923",
-      "build_fingerprint": "81e3f28e39b21d9ef4d607e9ecdff98ae2bc5f42b792ceb7e9e4c14382c16fe8",
+      "artwork_fingerprint": "c90fa901a16314331abddb41f94285846b828f5ed57e4dae67fab8996730b0c0",
+      "build_fingerprint": "cb1f55e5d31df46ab99a208bedd5eea59d393354cfa3654318755de65eccbcee",
       "consumed": {
         "swf": "5faeb4626ffe0287bc516e1bdf82e90bb43a1beaa7c4c560916a68aeea160766"
       },
-      "delivery_hash": "e1e39ffe8947d75d741edad75cad990e51c6e0abc2a8f7372241a26f31f91c30",
+      "delivery_hash": "b4dbe254d5abe1a24861a4f158acd3b1bdddac0d75cb8e3d0001c3ad9dd0f3b5",
       "manifest_hash": "9650816118d65f0067b947168a91243ef51a7f2d7ca4a02b26065de6cb499a82",
       "recipe": "monsters",
       "resource": "ylnw"
     },
     {
-      "artwork_fingerprint": "2ed428844f414336cca384c2a8bbcdc62ace58cac81bccfbffff96e430dfe08b",
-      "build_fingerprint": "f98e730ef2cf3d68c5272b7a78ce17b480b9bfa400bb9a9d4c63c9383fd78cb0",
+      "artwork_fingerprint": "42a9dc8329ea8e87f3e59fb6bc28704023258674e7b51f22bb806a112b731ea2",
+      "build_fingerprint": "c68a51a942a8d3c308c771a6c2f77b51a6cb3e1817fa8286303a1b8f1a81dc70",
       "consumed": {
         "swf": "51919815d0f932d07e1ff6dbda0a604f92110925bae6c8bb2f329696fdcb2cb7"
       },
-      "delivery_hash": "aa797d64f3eb3ea0c3268e70df6f8650a1aa6c07054be063df3b59e7c4742aa4",
+      "delivery_hash": "cec0f63abfbf971f548e8d4e829a4960235f0ced17e67b1de77aa58f18a5dcc9",
       "manifest_hash": "f0c5b77cd9b1fe049261451ca1f42a3647f7e6963058bdc393089fae55fb6f9e",
       "recipe": "monsters",
       "resource": "yzabl"
     },
     {
-      "artwork_fingerprint": "f49fb5777bfc25335bffba77cd100f204d4d07210fb4dc3951a0a4eb907f7f19",
-      "build_fingerprint": "8722eacadf072d0f0da840b4ec00aa2ccdef56e352a1239aee53b432828adaca",
+      "artwork_fingerprint": "281f4661e36f18d931b6e1751561e58733774ddd1ded4def8754b00b3496b610",
+      "build_fingerprint": "df3ec6e619ab3bb9201edc8baeb22b7011d62b76adce6e9ef9f87ec09e9e2eb0",
       "consumed": {
         "swf": "e11c98501f99943d22db44096867b4923b16c3d42230298d2e4f5e202c5f7497"
       },
-      "delivery_hash": "6f77d50c834ce8027f7fa9922168ef18b89fbe95733b482dbdfc7d7f60c7e13d",
+      "delivery_hash": "6c97445cbed57134edbd26e1ad5745ee13c3e0182506110981fb5887ea056094",
       "manifest_hash": "6dfbad169f6e8a4a7022b9a99844e28f4bd755685ab7c575f2dcc547eafee9c8",
       "recipe": "monsters",
       "resource": "zbjk"
     },
     {
-      "artwork_fingerprint": "16822ce0ea517192b7ab8de84bc07d4cf8717f7afdc94e12e52275868836e4cb",
-      "build_fingerprint": "d2b36d595c936c67ca5a41d59f9f7967c29f3d48466fc426e36e608b17243948",
+      "artwork_fingerprint": "43d6143b575c1fb5786bb4c07b58416802e5557246e1887ed7089c6ccce00a46",
+      "build_fingerprint": "051cf56f86a2e94fb132d78fd2e2d56477fbe078246393735aeaf79c75d04542",
       "consumed": {
         "swf": "8a96bd5e15baa1f75ab7bc56a9900e5eeb0b90221ca16c7740729a7a89bbe869"
       },
-      "delivery_hash": "7a63514db82d8f4da2868e5d895afc231c335af96e278fc5e17b2d3255778498",
+      "delivery_hash": "6b697b3396b95fe382dd4c5519c4daf328b0d1eae79ea93ce939787782cbc38c",
       "manifest_hash": "097fe67b542eaec46513157a57830da31bdffe2f92ffd47a84fdaea22086f5bc",
       "recipe": "monsters",
       "resource": "zbjkX"
     },
     {
-      "artwork_fingerprint": "6cc90b05e5c13c88f5a4c41a306fdcd9ae722e2ff8f92d3ecf1ee6f6d31498c6",
-      "build_fingerprint": "3b55022a085e9f148f5cbaa0cd27ded768c33ca37d5081898f09ec31117cb2c9",
+      "artwork_fingerprint": "bade47c41a65f393d76037b703ca4e0354b8231c6de159d3f298c161f3152fdc",
+      "build_fingerprint": "16f5d63597c42b43fdcf2eb1ce9078c2729f13572a9bbddeed0e416e07621d50",
       "consumed": {
         "swf": "2495cb7132211cd0b32b103f7fa025bae07dcca12145a7258f011c0ca3ed8d4b"
       },
-      "delivery_hash": "1593e1900c08d9d2268375c3f4a9993e4669158ddd36432c08e7f99cf6f7550e",
+      "delivery_hash": "de2a58cc519196b754e5cf57dd5154979afc59820e3969a22e12a84144b1beb8",
       "manifest_hash": "fb4d8be71ec011420190ed1982cf4ba1416caf520c13a6f5bff068a3180d7b86",
       "recipe": "monsters",
       "resource": "zblw"
     },
     {
-      "artwork_fingerprint": "0848b6c4be6d14754caafbf7315c30f4c127f4ae3728f17094798356dc38d012",
-      "build_fingerprint": "ae845d5be9bc6939b36df5b8bdab98ea0c129f898dd4e617df0c530fb9b3355e",
+      "artwork_fingerprint": "0478f87a503f77b411693de52027f8f23aac7f45b9c39ee7c6dd5a4e55a0fd2f",
+      "build_fingerprint": "d221d44cf2688da8ac18ef641cb75867af28edadf6c256060472780d621dd4cf",
       "consumed": {
         "swf": "47b8c57e695853e341d5cd1342b0decf84731b5238bdd7cd840255eb46fae8cc"
       },
-      "delivery_hash": "40dde07b6e2a543fbf78df64859144073cfc5c00e8899408a105f71c8cfe9796",
+      "delivery_hash": "8f1c05400a93975483d0e285869a6e3992bc5e61f65d877aad3f22a6af8abf70",
       "manifest_hash": "1e7a87bed3be2b6387c803ede7b7e09750257233fcaa1f6528a3079768166ee8",
       "recipe": "monsters",
       "resource": "zibaol"
     },
     {
-      "artwork_fingerprint": "020a1e47e4a9cb43c2c8251f15c961ef7025ff21020760d6d99052c322d36a5b",
-      "build_fingerprint": "6f52bb8c1f13b3d0d239a6be09e639ef14d6646efcf464e9d401cdff5513294e",
+      "artwork_fingerprint": "4d689c178308a1bc6f856c5db852bea2beb2e6fbefeeb5f5443807e66c33607d",
+      "build_fingerprint": "de0c2ef0bf8cb0bde7387d05ae2ea955261ccc3a99e3e0cb6fd197ed165be056",
       "consumed": {
         "swf": "7ede9b976f5a4d501186b38e0bbd7fef3e96497c1eb9cf00f5d07535693c3b9e"
       },
-      "delivery_hash": "835f8e1998e2651fe3fc17b33adca2989ddc25c9d574612878c2c3bc52572ac3",
+      "delivery_hash": "1c238c189505da813af646b5b5ca56de6c71da8d07c75775916191fb6a623d32",
       "manifest_hash": "1148c9649bdbecc53899f764cf462386f448872a5e138ea9c77fba315c51c50e",
       "recipe": "monsters",
       "resource": "zjylc"

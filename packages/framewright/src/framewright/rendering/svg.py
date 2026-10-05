@@ -51,7 +51,10 @@ def shape_svg_body(shape: ShapeDefinition, transform: Matrix, prefix: str) -> st
             'stroke-linecap="{}" stroke-linejoin="{}"{}{}{}/>'.format(
                 path,
                 paint,
-                fmt(style.width),
+                # Flash hairlines are commonly encoded as one twip (0.05px).
+                # SVG renders that literally, so enforce Flash's one-pixel
+                # minimum in the shared symbol's logical coordinate space.
+                fmt(max(1.0, style.width)),
                 caps.get(style.start_cap, "round"),
                 joins.get(style.join, "round"),
                 miter,

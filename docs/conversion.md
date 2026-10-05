@@ -53,6 +53,11 @@ including text inside filtered, masked, or static groups. They generate no text
 nodes, glyph artwork, font resources, or font metadata. Other artwork remains
 subject to the converter's supported-feature checks.
 
+SVG symbols apply a one-logical-pixel minimum to Flash stroke widths, including
+zero-width and one-twip hairlines. Wider authored strokes retain their widths.
+This minimum is baked into shared symbol artwork; placement transforms and
+downstream texture scaling still scale that artwork.
+
 ## Profiles
 
 `rendering` is the default and `size` is the explicit size-focused variant. Both
