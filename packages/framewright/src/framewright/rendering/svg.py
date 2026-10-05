@@ -1,6 +1,7 @@
 """SVG path, gradient, and shape-rendering helpers."""
 
 from collections import Counter
+from dataclasses import replace
 
 from ..core.errors import ConversionError
 from ..core.geometry import IDENTITY, TWIPS_PER_PIXEL, Matrix, fmt
@@ -39,6 +40,30 @@ def union_boundary(edges: list[Segment]) -> list[Segment]:
 
 def shape_svg_body(shape: ShapeDefinition, transform: Matrix, prefix: str) -> str:
     """Render one passive shape model under a static-parent transform."""
+    if len(shape.paint_layers) < 2:
+        return _shape_layer_svg(shape, transform, prefix)
+    layers = []
+    fill_start = line_start = 0
+    for index, (fill_end, line_end) in enumerate(shape.paint_layers):
+        layer = replace(
+            shape,
+            fill_segments={i: edges for i, edges in shape.fill_segments.items()
+                           if fill_start < i <= fill_end},
+            line_segments={i: edges for i, edges in shape.line_segments.items()
+                           if line_start < i <= line_end},
+        )
+        layers.append(_shape_layer_svg(layer, IDENTITY, f"{prefix}_layer{index}"))
+        fill_start, line_start = fill_end, line_end
+    inner = "".join(layers)
+    if not inner:
+        return ""
+    if transform == IDENTITY:
+        return f"<g>{inner}</g>"
+    return f'<g transform="{transform.svg()}">{inner}</g>'
+
+
+def _shape_layer_svg(shape: ShapeDefinition, transform: Matrix, prefix: str) -> str:
+    """Paint one SWF drawing layer's fills, then its strokes."""
     defs: list[str] = []
     paths: list[str] = []
 

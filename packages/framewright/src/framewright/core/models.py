@@ -70,6 +70,9 @@ class ShapeDefinition:
     lines: list[LineStyle | None]
     fill_segments: dict[int, list[Segment]]
     line_segments: dict[int, list[Segment]]
+    # Cumulative fill/line style counts at each StateNewStyles boundary.
+    # Paint fills then strokes within each layer, before the next layer.
+    paint_layers: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)

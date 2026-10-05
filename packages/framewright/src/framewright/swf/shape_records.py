@@ -197,6 +197,7 @@ def _read_shape_records(
     y = 0
     fill_segments: dict[int, list[Segment]] = {}
     line_segments: dict[int, list[Segment]] = {}
+    paint_layers = [(len(fills) - 1, len(lines) - 1)]
 
     while True:
         type_flag = reader.ubits(1)
@@ -226,6 +227,7 @@ def _read_shape_records(
                 line_base = len(lines) - 1
                 fills.extend(new_fills[1:])
                 lines.extend(new_lines[1:])
+                paint_layers.append((len(fills) - 1, len(lines) - 1))
                 fill_bits = reader.ubits(4)
                 line_bits = reader.ubits(4)
             continue
@@ -263,7 +265,8 @@ def _read_shape_records(
             line_segments.setdefault(line_base + line, []).append(segment)
 
     reader.align()
-    return ShapeDefinition(character_id, bounds, fills, lines, fill_segments, line_segments)
+    return ShapeDefinition(character_id, bounds, fills, lines, fill_segments, line_segments,
+                           tuple(paint_layers))
 
 
 def parse_shape(tag: int, body: bytes) -> ShapeDefinition:

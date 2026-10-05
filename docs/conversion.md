@@ -58,6 +58,10 @@ zero-width and one-twip hairlines. Wider authored strokes retain their widths.
 This minimum is baked into shared symbol artwork; placement transforms and
 downstream texture scaling still scale that artwork.
 
+Shape drawing layers retain their source order: each `StateNewStyles` boundary
+starts another fill-then-stroke layer. Later fills can cover earlier strokes;
+strokes are never lifted above every fill in the shape.
+
 Touching opaque solid fills receive local coverage beneath exact shared edges
 in SVG symbols, using an adjacent fill color. Each underlay is clipped to the
 two fills' union, retaining silhouette holes and exterior boundaries. Original
