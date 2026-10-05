@@ -161,21 +161,16 @@ previous project unless the caller owns it.
 
 ## Measurements
 
-Record measurements from the current pipeline; never carry forward historical
-figures. A local before/after comparison of quality-reference caching using the same
-manifest and toolchain, forced builds, and separate output directories measured:
+Measure the current manifest and toolchain with a forced build, then inspect
+`outputs/intermediate/maps/_corpus/timings.json` and the `timings.json` files
+under its `optimized/` and `refined/` directories. Use those measurements to
+locate remaining work; timings from a different conversion implementation or
+corpus do not describe the current pipeline.
 
-| Rendering build / pass | Before caching | After caching | Reduction |
-|---|---:|---:|---:|
-| All 38 selected maps | 274.0 s | 249.5 s | 9 % |
-| Resolution quality trials within that corpus | 72.5 s | 46.7 s | 36 % |
-
-These are one forced run per implementation. Every one of the 1,051 delivered
-file hashes and every deterministic pass report matched. The comparison isolates
-reference caching before authored text omission, which intentionally changes
-text-containing artwork. Synthetic tests also compare every metric exactly
-against the original float32 arithmetic, including transparent pixels, local
-block padding, magnified reference reuse, and rejected candidates.
-
-Use the intermediate timing files to locate remaining work on the current
-manifest; the measurements above do not predict other input corpora.
+Synthetic tests compare cached quality-reference metrics exactly against the
+original float32 arithmetic, including transparent pixels, local block padding,
+magnified reference reuse, and rejected candidates. For a performance-only
+change, compare delivered file hashes and deterministic pass reports as well
+as elapsed time. Changes that omit authored text or bounds guides intentionally
+change artwork, so verify their source semantics and retained clip bounds
+instead of expecting identical delivery hashes.

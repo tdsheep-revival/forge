@@ -27,6 +27,7 @@ from framewright.rendering.symbols import StaticSymbolCompiler
 
 from ..exporters.namespace import ROOT_NAMESPACE, namespace_path
 from ..swf.selection import select_export
+from .bounds_guides import omit_bounds_guides
 
 LAYERS = {"bg": -20, "mg": -10, "world": 0, "fg": 20}
 
@@ -39,6 +40,8 @@ def compile_map(document, export=None, config=None):
     name, root_id = select_export(document, export)
     if not export and len(document.exports) > 1:
         raise ConversionError("Multiple exports: choose one with --symbol.")
+    source_clip_rect = document.map_clip_rect_for(name)
+    document, bounds_guide_count = omit_bounds_guides(document, root_id, source_clip_rect)
     scale = config.get("raster_scale", 2.0)
     if not isinstance(scale, (float, int)) or not math.isfinite(scale) or not 0 < scale <= 8:
         raise ConversionError("raster_scale must be a finite number in (0, 8].")
@@ -314,7 +317,7 @@ def compile_map(document, export=None, config=None):
     missing = set(overrides)-used_overrides
     if missing:
         raise ConversionError(f"Configuration paths not found: {sorted(missing)}")
-    map_clip_rect = document.map_clip_rect_for(name)
+    map_clip_rect = source_clip_rect
     if map_clip_rect is None:
         # Keep the compiler useful for synthetic fixtures and standalone SWFs;
         # manifest conversion separately requires the source MapMc class.
@@ -338,6 +341,7 @@ def compile_map(document, export=None, config=None):
         "diagnostics": {
             "warnings": warnings,
             "actionscript_executed": False,
+            "omitted_bounds_guide_count": bounds_guide_count,
             "default_frame": 0,
             "unique_svg_count": sum(asset.get("format", "svg") == "svg" for asset in assets.values()),
             "unique_asset_count": len(assets),

@@ -88,6 +88,18 @@ tree, per-asset bounds and raster scale, definitions, and conversion
 diagnostics. Clip-depth masks, blur, glow, drop shadow, colour matrices, and the
 observed blend modes are rendered into their local groups.
 
+Authored bounds guides are excluded before scene generation or effect baking.
+The compiler recognizes solid-color hollow rectangular fills whose inner
+rectangle surrounds the authored MapMc clip rectangle. It checks each fill,
+so artwork sharing a shape with a guide remains intact. Contours must stay
+within a 1% perimeter band (at least two twips) and cover at least 98% of their
+bounding rectangle. Placement must be axis-aligned; clip-edge offsets allow
+0.5% of the smaller clip dimension, with a one-pixel minimum. Detection uses
+geometry and placement rather than map names or colors. Filled backgrounds and
+actual clip-depth masks remain artwork. Reused symbols are omitted per placement;
+source transforms, frame clocks, and the MapMc clip rectangle are retained.
+`diagnostics.omitted_bounds_guide_count` records excluded guide contexts.
+
 Symbols are content-addressed by the SHA-256 of their SVG, so identical artwork
 is written once and shared. Re-running a conversion removes only the resource
 files named by that map's previous generated manifest; unrelated files are left
