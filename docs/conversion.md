@@ -48,6 +48,11 @@ code-table offset. Such a font contains metadata rather than embedded outlines;
 an unused definition does not prevent conversion. Truncated glyph tables and
 layout records still fail parsing.
 
+Maps and monster animations omit authored static and dynamic text placements,
+including text inside filtered, masked, or static groups. They generate no text
+nodes, glyph artwork, font resources, or font metadata. Other artwork remains
+subject to the converter's supported-feature checks.
+
 ## Profiles
 
 `rendering` is the default and `size` is the explicit size-focused variant. Both

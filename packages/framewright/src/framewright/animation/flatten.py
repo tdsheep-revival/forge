@@ -8,7 +8,12 @@ from typing import Any
 
 from ..core.errors import ConversionError
 from ..core.geometry import EPSILON, IDENTITY, Matrix, Rect, fmt
-from ..core.models import Placement, ShapeDefinition, SpriteDefinition, VisualFilter
+from ..core.models import (
+    Placement,
+    ShapeDefinition,
+    SpriteDefinition,
+    VisualFilter,
+)
 from ..rendering.effects import (
     color_transform_svg,
     compose_color_transforms,
@@ -176,6 +181,8 @@ class TimelineFlattener:
         if sprite.character_id in ancestry:
             raise ConversionError(f"Recursive animated sprite hierarchy at character {sprite.character_id}.")
         ancestry = ancestry | {sprite.character_id}
+        frame = {depth: placement for depth, placement in frame.items()
+                 if not self.static.is_text_only(placement.character_id)}
         masks = [(depth, placement) for depth, placement in sorted(frame.items()) if placement.clip_depth]
         covered_depths: set[int] = set()
         for mask_depth, mask in masks:
@@ -267,6 +274,8 @@ class TimelineFlattener:
         transforms = parent_transforms + (placement.matrix,)
         color = compose_color_transforms(parent_color, placement.color_transform)
         definition = self.document.definition(placement.character_id)
+        if self.static.is_text_only(placement.character_id):
+            return []
         if isinstance(definition, ShapeDefinition) or self.static.is_static(placement.character_id):
             symbol = self._static_asset(placement.character_id, placement.filters)
             return [FlattenedEntry(path, symbol, matrix, color, transforms)]

@@ -17,19 +17,16 @@ from pathlib import Path
 from framewright.animation.flatten import TimelineFlattener
 from framewright.core.errors import ConversionError
 from framewright.core.geometry import IDENTITY, Matrix, Rect, fmt
-from framewright.core.models import ShapeDefinition, SpriteDefinition, TextDefinition
+from framewright.core.models import ShapeDefinition, SpriteDefinition
 from framewright.rendering.effects import (
     color_transform_json,
     compose_color_transforms,
-    filter_padding,
-    filters_svg,
 )
 from framewright.rendering.svg import shape_svg_body
 from framewright.rendering.symbols import StaticSymbolCompiler
 
 from ..exporters.namespace import ROOT_NAMESPACE, namespace_path
 from ..swf.selection import select_export
-from .text import text_svg_body
 
 LAYERS = {"bg": -20, "mg": -10, "world": 0, "fg": 20}
 
@@ -49,7 +46,7 @@ def compile_map(document, export=None, config=None):
     if not isinstance(overrides, dict) or any(not isinstance(v, dict) for v in overrides.values()):
         raise ConversionError("placements must map depth paths to configuration objects.")
     used_overrides = set()
-    nodes, assets, shape_keys, text_keys, warnings, definitions = [], {}, {}, {}, [], {}
+    nodes, assets, shape_keys, warnings, definitions = [], {}, {}, [], {}
     static_symbols = StaticSymbolCompiler(document)
     flattener = TimelineFlattener(document, static_symbols)
     extent = None
@@ -69,34 +66,6 @@ def compile_map(document, export=None, config=None):
         key = hashlib.sha256(svg.encode()).hexdigest()[:20]
         assets[key] = {"svg": svg, "bounds": b.json(), "raster_scale": scale, "format": "svg"}
         shape_keys[shape.character_id] = key
-        return key
-
-    def text_asset(definition, filters=()):
-        cache_key = (definition.character_id, tuple(filters))
-        if cache_key in text_keys:
-            return text_keys[cache_key]
-        body, text_metadata = text_svg_body(document, definition)
-        b = definition.bounds
-        if filters:
-            pad_x, pad_y = filter_padding(filters)
-            expanded = b.expanded(pad_x, pad_y)
-            translated = f'<g transform="translate({fmt(pad_x-b.min_x)} {fmt(pad_y-b.min_y)})">{body}</g>'
-            body = filters_svg(translated, filters, f"text_{definition.character_id}")
-            b = expanded
-            asset_scale = 2.0
-            asset_format = "png"
-        else:
-            asset_scale = scale
-            asset_format = "svg"
-        svg = (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{fmt(max(b.width,.1)*asset_scale)}" '
-            f'height="{fmt(max(b.height,.1)*asset_scale)}" '
-            f'viewBox="{fmt(b.min_x if not filters else 0)} {fmt(b.min_y if not filters else 0)} {fmt(max(b.width,.1))} {fmt(max(b.height,.1))}">{body}</svg>\n'
-        )
-        key = hashlib.sha256(svg.encode()).hexdigest()[:20]
-        assets[key] = {"svg": svg, "bounds": b.json(), "raster_scale": asset_scale, "format": asset_format,
-                       "effect_kind": "filter" if filters else None, "text": text_metadata}
-        text_keys[cache_key] = key
         return key
 
     def add_node(parent, label, matrix=IDENTITY, **metadata):
@@ -177,6 +146,7 @@ def compile_map(document, export=None, config=None):
             placement.clip_depth or placement.blend_mode not in (0, 1)
             for frame in definition.frames
             for placement in frame.values()
+            if not static_symbols.is_text_only(placement.character_id)
         )
 
     def visit(character_id, parent, local, world, color, source_path, entity, stack=(), instance_path="root", filters=(), blend_mode=0):
@@ -184,6 +154,8 @@ def compile_map(document, export=None, config=None):
         if character_id in stack:
             raise ConversionError(f"Recursive map definition at {source_path}.")
         definition = document.definition(character_id)
+        if static_symbols.is_text_only(character_id):
+            return
         if filters and all(f.kind == "color_matrix" and len(f.color_matrix) == 20
                            and f.color_matrix[19] <= 0 for f in filters):
             # Keep each filter as a separate compositing boundary: clamping
@@ -198,13 +170,6 @@ def compile_map(document, export=None, config=None):
                                   color_filter=list(visual_filter.color_matrix))
             visit(character_id, holder, IDENTITY, world, None, source_path, entity,
                   stack, instance_path, filters=(), blend_mode=blend_mode)
-            return
-        if isinstance(definition, TextDefinition):
-            key = text_asset(definition, filters)
-            b = Rect(*assets[key]["bounds"]).transformed(world)
-            extent = b if extent is None else extent.union(b)
-            add_node(parent, source_path, local, asset=key, color=color_transform_json(color), entity=entity, source_path=source_path)
-            definitions[str(character_id)] = {"kind": "text", "asset": key, **assets[key].get("text", {})}
             return
         if isinstance(definition, ShapeDefinition):
             if filters:
@@ -227,7 +192,8 @@ def compile_map(document, export=None, config=None):
             definitions[str(character_id)] = {
                 "kind": "sprite",
                 "labels": definition.labels,
-                "frames": [[dict(depth=d, **asdict(p)) for d, p in sorted(f.items())] for f in definition.frames],
+                "frames": [[dict(depth=d, **asdict(p)) for d, p in sorted(f.items())
+                            if not static_symbols.is_text_only(p.character_id)] for f in definition.frames],
                 "representation": "baked_effect_states",
             }
             source_fps = document.frame_rate or 24.0
@@ -284,7 +250,8 @@ def compile_map(document, export=None, config=None):
             return
         definitions[str(character_id)] = {
             "kind": "sprite", "labels": definition.labels,
-            "frames": [[dict(depth=d, **asdict(p)) for d, p in sorted(f.items())] for f in frames],
+            "frames": [[dict(depth=d, **asdict(p)) for d, p in sorted(f.items())
+                        if not static_symbols.is_text_only(p.character_id)] for f in frames],
         }
         unique, sequence = [], []
         for frame in frames:
@@ -302,6 +269,11 @@ def compile_map(document, export=None, config=None):
                 path += f"/f{index}"
             for depth, placement in sorted(frame.items()):
                 child_definition = document.definition(placement.character_id)
+                if static_symbols.is_text_only(placement.character_id):
+                    child_path = f"{path}/{depth}"
+                    if child_path in overrides:
+                        used_overrides.add(child_path)
+                    continue
                 if isinstance(child_definition, SpriteDefinition) and not any(child_definition.frames):
                     # A filter on an empty MovieClip has no visible output.
                     continue
@@ -375,8 +347,6 @@ def compile_map(document, export=None, config=None):
                 max(0, len(definition.get("sample_sequence", [])) - len(set(definition.get("sample_sequence", []))))
                 for definition in definitions.values()
             ),
-            "embedded_font_count": len(getattr(document, "fonts", {})),
-            "embedded_text_count": sum(definition.get("kind") == "text" for definition in definitions.values()),
         },
     }
 

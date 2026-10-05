@@ -273,24 +273,20 @@ class MapCompilerTests(unittest.TestCase):
         origin = m['clip_rect_source']
         self.assertTrue(origin.startswith(resource) or origin == 'artwork_bounds_fallback')
 
-    def test_named_text_map_keeps_vector_glyph_assets(self):
+    def test_named_text_map_omits_text_and_font_artwork(self):
         resource, path = self.named_source(support.TEXT_MAP_ASSET)
         document = SwfDocument.load(path)
         self.assertTrue(document.fonts)
         self.assertTrue(document.texts)
-        self.assertTrue(all(font.glyphs for font in document.fonts.values()))
         m = compile_map(document, resource)
         text_definitions = [
             definition for definition in m['definitions'].values() if definition['kind'] == 'text'
         ]
-        self.assertTrue(text_definitions)
-        self.assertTrue(all(definition.get('text') for definition in text_definitions))
-        self.assertTrue(all(definition.get('layout') for definition in text_definitions))
-        self.assertTrue(any('<path' in asset['svg'] for asset in m['assets'].values()))
-        self.assertEqual(
-            m['diagnostics']['embedded_text_count'], len(text_definitions)
-        )
-        self.assertEqual(m['diagnostics']['embedded_font_count'], len(document.fonts))
+        self.assertEqual(text_definitions, [])
+        self.assertTrue(all('text' not in asset and '<text' not in asset['svg']
+                            for asset in m['assets'].values()))
+        self.assertNotIn('embedded_text_count', m['diagnostics'])
+        self.assertNotIn('embedded_font_count', m['diagnostics'])
 
 
 if __name__=='__main__':unittest.main()

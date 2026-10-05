@@ -8,6 +8,7 @@ from pathlib import Path
 from framewright.core.errors import ConversionError
 from framewright.core.geometry import Rect
 from framewright.core.models import (
+    Color,
     FontDefinition,
     ShapeDefinition,
     SpriteDefinition,
@@ -116,6 +117,15 @@ class SwfDocument:
         elif tag == 37:
             text = parse_edit_text(body)
             self.texts[text.character_id] = text
+        elif tag in (11, 33):
+            # Static text is intentionally omitted from conversion too. Retain
+            # its identity so display-list references can be skipped without
+            # decoding or rendering glyph runs and their font dependencies.
+            reader = BitReader(body)
+            character_id = reader.ui16()
+            self.texts[character_id] = TextDefinition(
+                character_id, read_rect(reader), None, 0, Color(0, 0, 0), '', 0,
+            )
         elif tag == 88:
             reader = BitReader(body)
             character_id = reader.ui16()
