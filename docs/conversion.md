@@ -131,4 +131,7 @@ bytes and the delivery hash is reproducible without pinning resource IDs.
 tracked lock, and mirrors the tree into `playground/framewright/`. Without
 `--update-lock` a stale or missing lock fails the run. `--with-debug` additionally
 mirrors readable manifests into `playground/debug/`. The mirror leaves `.gitkeep`
-placeholders and Godot-owned `.import` sidecars alone.
+placeholders and Godot-owned `.import` sidecars alone. Finder's `.DS_Store`
+files are excluded from verification, the lock, and copying at every depth;
+existing Finder metadata in either tree is left alone. Other unrecorded files
+still fail verification.

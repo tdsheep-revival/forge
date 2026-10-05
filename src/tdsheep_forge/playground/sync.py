@@ -26,11 +26,10 @@ DEBUG_NAME = "debug"
 
 
 def delivered_files(delivery_root: Path) -> dict[str, str]:
-    """Hash every delivered file, keyed by its delivered-relative path."""
+    """Hash delivered resources, excluding incidental Finder metadata."""
     return {
-        path.relative_to(delivery_root).as_posix(): sha256_file(path)
-        for path in sorted(delivery_root.rglob("*"))
-        if path.is_file()
+        relative: sha256_file(path)
+        for relative, path in tree_files(delivery_root).items()
     }
 
 
@@ -89,11 +88,11 @@ def verify(paths: BuildPaths) -> list[str]:
 
 
 def tree_files(root: Path) -> dict[str, Path]:
-    """Map every file below ``root`` to its root-relative path."""
+    """Map resource files below ``root``, excluding Finder's `.DS_Store`."""
     return {
         path.relative_to(root).as_posix(): path
         for path in sorted(root.rglob("*"))
-        if path.is_file()
+        if path.is_file() and path.name != ".DS_Store"
     }
 
 
@@ -131,8 +130,8 @@ def mirror(sources: dict[str, Path], destination: Path) -> tuple[int, int]:
     if destination.is_dir():
         for path in sorted((item for item in destination.rglob("*") if item.is_file()), reverse=True):
             # `.gitkeep` placeholders are tracked and `.import` sidecars belong to
-            # Godot's importer; neither is converter-owned.
-            if path.name == ".gitkeep" or path.suffix == ".import":
+            # Godot's importer. Finder owns `.DS_Store` metadata too.
+            if path.name in (".gitkeep", ".DS_Store") or path.suffix == ".import":
                 continue
             if path.relative_to(destination).as_posix() not in written:
                 path.unlink()

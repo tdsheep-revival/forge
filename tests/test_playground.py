@@ -183,6 +183,34 @@ class SyncTests(unittest.TestCase):
             rogue.unlink()
             self.assertEqual(verify(paths), [])
 
+    def test_finder_metadata_does_not_change_the_lock_or_mirror(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = make_state(root)
+            playground = root / "playground"
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                self.assertEqual(sync(paths, playground, update_lock=True), 0)
+            original_lock = build_lock(paths)
+            metadata = [paths.delivery_root / ".DS_Store",
+                        paths.delivery_root / Path(SCENE).parent / ".DS_Store"]
+            for path in metadata:
+                path.write_bytes(b"source Finder metadata")
+            existing = playground / MIRROR_NAME / ".DS_Store"
+            existing.write_bytes(b"playground Finder metadata")
+            self.assertEqual(verify(paths), [])
+            self.assertEqual(build_lock(paths), original_lock)
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                self.assertEqual(sync(paths, playground), 0)
+            self.assertEqual(existing.read_bytes(), b"playground Finder metadata")
+            self.assertFalse((playground / MIRROR_NAME / Path(SCENE).parent / ".DS_Store").exists())
+            self.assertTrue(all(path.read_bytes() == b"source Finder metadata" for path in metadata))
+
+    def test_finder_exception_does_not_ignore_similarly_named_resources(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            paths = make_state(Path(temporary))
+            (paths.delivery_root / ".DS_Store.svg").write_text("unrecorded artwork")
+            self.assertEqual(verify(paths), ["unrecorded delivered file .DS_Store.svg"])
+
     def test_lock_is_deterministic(self):
         with tempfile.TemporaryDirectory() as temporary:
             paths = make_state(Path(temporary))
