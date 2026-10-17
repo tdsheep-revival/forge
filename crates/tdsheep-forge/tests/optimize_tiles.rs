@@ -316,7 +316,8 @@ fn the_chain_draws_a_sparse_backdrop_as_regions_and_rectangles() {
                 "06-coverage",
                 "07-palette",
                 "08-format",
-                "03-tiles"
+                "03-tiles",
+                "04-gpu-compression"
             ]
         );
 

@@ -330,7 +330,8 @@ fn the_engine_measures_every_candidate_and_keeps_only_what_passes() {
             "06-coverage",
             "07-palette",
             "08-format",
-            "03-tiles"
+            "03-tiles",
+            "04-gpu-compression"
         ]
     );
     assert_eq!(

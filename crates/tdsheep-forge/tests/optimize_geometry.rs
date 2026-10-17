@@ -515,7 +515,8 @@ fn the_chain_draws_the_fixture_square_as_native_geometry() {
             "06-coverage",
             "07-palette",
             "08-format",
-            "03-tiles"
+            "03-tiles",
+            "04-gpu-compression"
         ]
     );
 
@@ -621,8 +622,19 @@ fn a_split_is_measured_against_the_artwork_it_replaces() {
         panic!("the second part is the texture: {:?}", node.parts);
     };
     let detail = &plan.assets[asset];
-    assert_eq!(detail.format, original.format);
-    assert!(detail.svg.contains("M100 100"), "{}", detail.svg);
+    // Later passes may legitimately change *how* the detail is stored: a
+    // single-color region becomes a coverage plane, which is delivered as
+    // pixels rather than as markup. What has to hold is that the split kept the
+    // detail in the region it was cut from, whatever form it now takes.
+    match detail.format {
+        tdsheep_forge::compile::map::MapAssetFormat::Svg => {
+            assert!(detail.svg.contains("M100 100"), "{}", detail.svg)
+        }
+        _ => assert!(
+            detail.raster.is_some(),
+            "a rasterised detail carries its pixels"
+        ),
+    }
     let bounds = detail.bounds;
     assert!(bounds.x_min <= 100.0 && bounds.y_min <= 100.0, "{bounds:?}");
     assert!(bounds.x_max >= 140.0 && bounds.y_max >= 140.0, "{bounds:?}");
