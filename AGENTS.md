@@ -57,6 +57,10 @@ pipeline, which stays the production path until the cutover commit.
 - A dependency is declared in the commit that first uses it, as a
   `[workspace.dependencies]` entry plus the member entry that inherits it.
   Crate descriptions, versions and lint configuration are workspace-inherited.
+- `framewright` owns the reusable source work: `source` frames FWS/CWS inputs
+  strictly and adapts them through the pinned Ruffle decoders, and `core` holds
+  the owned model types. The crate's `fixtures` feature adds synthetic SWF
+  builders for tests; it is enabled through a dev-dependency, never by default.
 
 ## Assets and outputs
 

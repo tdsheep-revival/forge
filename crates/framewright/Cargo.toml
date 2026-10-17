@@ -7,5 +7,22 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Synthetic FWS/CWS builders for tests and examples. Enabled through a
+# `[dev-dependencies] features = ["fixtures"]` entry by the crates that
+# synthesize sources.
+fixtures = []
+
+[dependencies]
+flate2.workspace = true
+indexmap.workspace = true
+swf.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# The crate dev-depends on itself so its own integration tests and examples can
+# enable `fixtures` without making it a default feature.
+framewright = { path = ".", features = ["fixtures"] }
+
 [lints]
 workspace = true

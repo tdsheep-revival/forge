@@ -18,6 +18,7 @@
 !/uv.lock
 
 # --- Rust workspace ---
+!/THIRD-PARTY.md
 !/Cargo.toml
 !/Cargo.lock
 !/rust-toolchain.toml
