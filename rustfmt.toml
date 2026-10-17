@@ -1,0 +1,12 @@
+# `imports_granularity` and `group_imports` are nightly-only options, so the
+# format recipes run `cargo +nightly fmt`:
+#
+#     rustup toolchain install nightly --component rustfmt
+#
+edition = "2024"
+style_edition = "2024"
+max_width = 100
+newline_style = "Unix"
+use_field_init_shorthand = true
+imports_granularity = "Module"
+group_imports = "StdExternalCrate"

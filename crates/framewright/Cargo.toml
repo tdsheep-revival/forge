@@ -1,0 +1,11 @@
+[package]
+name = "framewright"
+description = "Reusable SWF source adaptation, timeline evaluation, and vector symbol generation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

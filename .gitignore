@@ -17,6 +17,15 @@
 !/tests/
 !/uv.lock
 
+# --- Rust workspace ---
+!/Cargo.toml
+!/Cargo.lock
+!/rust-toolchain.toml
+!/rustfmt.toml
+!/typos.toml
+!/justfile
+!/crates/
+
 # --- Local conversion inputs (placeholders are tracked) ---
 !/inputs/
 /inputs/swf/*

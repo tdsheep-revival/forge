@@ -37,6 +37,27 @@ Reusable code must not depend on repository paths, the current working
 directory, or a surrounding Godot project. Pass paths and the resource
 namespace in explicitly.
 
+## Rust workspace
+
+A Rust implementation is being built in this repository alongside the Python
+pipeline, which stays the production path until the cutover commit.
+
+- Every Rust crate lives under `crates/`; `Cargo.toml` at the root is a virtual
+  workspace and `Cargo.lock` is tracked.
+- `just check` is the check command: `cargo +nightly fmt --all -- --check`, then
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`, then
+  `typos crates`, then `cargo test --workspace --locked`. `typos.toml` pins the
+  spelling check to US English and it covers the Rust sources for now; the
+  Python pipeline keeps its own wording until the cutover commit removes it. `just` has one recipe per recorded command,
+  and a recipe is added in the commit that introduces its command.
+- Formatting needs nightly rustfmt
+  (`rustup toolchain install nightly --component rustfmt`), because
+  `rustfmt.toml` uses the nightly-only `imports_granularity` and `group_imports`
+  options.
+- A dependency is declared in the commit that first uses it, as a
+  `[workspace.dependencies]` entry plus the member entry that inherits it.
+  Crate descriptions, versions and lint configuration are workspace-inherited.
+
 ## Assets and outputs
 
 Tracked: source code, documentation, the playground project (UI, inspection

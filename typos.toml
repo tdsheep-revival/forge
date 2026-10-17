@@ -1,0 +1,4 @@
+# Spell checking. Only `crates/` is checked for now: the Python pipeline keeps
+# its own wording until the cutover commit removes it.
+[default]
+locale = "en-us"
