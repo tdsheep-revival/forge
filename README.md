@@ -1,81 +1,55 @@
 # tdsheep-forge
 
-Manifest-driven SWF-to-Godot build pipeline. `tdsheep-forge` selects resources
-from `sys_config.json`, converts them through recipes, and publishes one
-compact `framewright/` resource tree that a downstream Godot project copies
-into its root.
+Manifest-driven SWF-to-Godot build pipeline, written in Rust. It reads authored
+Flash libraries, compiles their vector artwork and timelines offline, and
+publishes one self-contained `framewright/` resource tree that a Godot project
+consumes at `res://framewright/...`.
 
-The repository is a uv workspace: the root project is the `tdsheep-forge`
-application (`src/tdsheep_forge`) and `packages/framewright` is the reusable
-library that owns SWF parsing, animation/map compilation, optimization passes,
-and Godot exporters.
+The SWF format is implemented by the pinned [Ruffle](https://github.com/ruffle-rs/ruffle)
+crates; this repository owns the conversion, not a second decoder. Godot
+serializes the resources: the build drives a locally compiled GDExtension that
+constructs, saves, reloads and verifies every scene.
 
-## Setup
+## Layout
 
-```sh
-uv sync
+```text
+crates/framewright/            SWF adaptation, draw paths, SVG, timelines, ABC
+crates/tdsheep-forge/          the application and the `tdsheep-forge` binary
+crates/forge-godot/            build-time GDExtension and its fixed host project
+crates/framewright-reference/  reference render oracle (tooling, not delivered)
+runtime/                       delivered GDScript, shaders and their .uid files
+docs/                          architecture, contracts and verification
+playground/                    tracked Godot project that consumes a delivery
+inputs/                        local sources and `sys_config.json` (never tracked)
+outputs/                       local deliveries and intermediates (never tracked)
 ```
 
-Python 3.14 is required. Pillow and NumPy are `framewright` dependencies, so
-installing the workspace or the wheels provides everything the passes need.
+## Requirements
 
-## Build
+- Rust 1.99 (pinned by `rust-toolchain.toml`).
+- Nightly rustfmt, used by the format recipes:
+  `rustup toolchain install nightly --component rustfmt`.
+- Godot 4.7 on `PATH`, plus `resvg` for rasterising baked effects.
+- A JRE on `PATH` **only** to build `crates/framewright-reference`, whose player
+  stack compiles ActionScript at build time. The library and the application do
+  not link the player and never need Java.
 
-```sh
-uv run tdsheep-forge build all            # maps and monsters
-uv run tdsheep-forge build maps --only m1  # one map
-uv run tdsheep-forge build monsters --profile rendering
-```
-
-`build` reads `inputs/sys_config.json` and `inputs/swf/`, writes readable
-exports and provenance to `outputs/intermediate/`, and publishes the delivered
-tree to `outputs/delivered/framewright/`. Use `--assets-dir`, `--manifest`,
-`--delivery-dir`, `--intermediate-dir`, `--only`, and `--force` to override the
-defaults; external paths are supported.
-
-## Playground
+## Commands
 
 ```sh
-uv run tdsheep-forge playground sync --update-lock
-godot --path playground
+just check                 # fmt-check, clippy -D warnings, typos, workspace tests
+just build-all             # build the extension, convert every recipe
+just sync                  # verify the delivery and mirror it into the playground
+cargo run --release --locked -p tdsheep-forge -- build monsters
+cargo run --release --locked -p tdsheep-forge -- build maps --profile size
 ```
 
-`playground sync` verifies delivered resources against their recorded hashes
-and copies them into the ignored `playground/framewright/` directory. The lock
-at `playground/assets.lock.json` records input identities, effective manifest
-hashes, build fingerprints, and consumed output hashes; without `--update-lock`
-it fails rather than mirroring assets that no longer match their build.
+`just build-all` and `just sync` use the default paths; every command accepts
+`--assets-dir`, `--manifest`, `--delivery-dir`, `--intermediate-dir`,
+`--only`, `--force` and `--profile`. Exit codes are 0 for a build that converted
+or reused everything, 1 when a resource failed, and 2 for a usage or manifest
+error.
 
-Add `--with-debug` to also mirror the readable intermediate manifests into the
-ignored `playground/debug/` directory. Delivery never contains them.
-
-Godot checks read the catalog rather than naming resources; the asset-specific
-one is opt-in:
-
-```sh
-TDSHEEP_TEST_SOURCE_EFFECT_MAPS=<map-id> godot --headless --path playground \
-  --script res://tests/test_map_source_effects.gd
-```
-
-## Tests
-
-```sh
-uv run python -m unittest discover -s tests -v
-```
-
-## License
-
-The software — source, tests, documentation, and the playground project — is
-licensed under the Apache License 2.0; see [LICENSE](LICENSE).
-
-Raw game assets are **not** licensed. The SWFs and manifest under `inputs/`,
-the converted artwork and data under `outputs/` and `playground/framewright/`,
-and any other derivative of the original game artwork remain all rights
-reserved by their respective owners, and are never tracked by this repository.
-
-## Design
-
-[docs/README.md](docs/README.md) indexes the documentation: package boundaries
-and the runtime contract, the build workflow and delivery contract, map layers
-and anchors, the runtime API and package formats, fingerprinting and incremental
-reuse, and the size and refinement passes with their quality gates.
+Populate `inputs/swf/` and `inputs/sys_config.json` from your own sources first;
+the repository tracks only their placeholders, because raw game assets and their
+converted derivatives are never covered by this project's license.

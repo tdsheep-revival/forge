@@ -2,38 +2,34 @@
 
 ## Concepts
 
-- [architecture.md](architecture.md) — package boundaries, build pipeline,
-  runtime contract, timing policy, and limits.
-- [provenance.md](provenance.md) — what is hashed, the effective manifest
-  projection, reuse rules, and the playground lock.
+- [architecture.md](architecture.md) — the four crates, the delivered tree, the
+  engine boundary and determinism.
+- [provenance.md](provenance.md) — fingerprints, conversion records, reuse,
+  ownership and the playground lock.
 
 ## Workflow
 
-- [conversion.md](conversion.md) — commands, inputs and outputs, recipes,
-  profiles, the delivery contract, publication, and compressed binary scenes.
-- [maps.md](maps.md) — map conversion, scene layers and anchors, placement
-  configuration, the asset contract, and validation.
-- [optimization.md](optimization.md) — the size and refinement passes, the Godot
-  tools they drive, their quality gates, and how to measure them.
-- [verification.md](verification.md) — the full command set: suite, corpus
-  conversion, reproducibility, playground checks, and the downstream wheel and
-  clean-project smoke test.
+- [conversion.md](conversion.md) — commands, manifest projection, recipes,
+  profiles, what is delivered and what is not.
+- [maps.md](maps.md) — map compilation, layers and anchors, the engine's scene
+  construction, shared artwork.
+- [optimization.md](optimization.md) — the pass chains, the recorded gates, what
+  each pass does, and the parts that are not implemented.
+- [verification.md](verification.md) — the checks: static, corpus builds,
+  playground, fresh project, reproducibility, reference renders.
 
-## Rust workspace
-
-The Rust implementation is built alongside the Python pipeline, which remains
-the production path until the cutover commit.
+## Source format
 
 - [ruffle.md](ruffle.md) — the pinned Ruffle revision, the adaptation boundary,
-  and the reference render oracle.
+  strict framing, and the reference oracle.
 
 ## Runtime
 
-- [runtime.md](runtime.md) — `SymbolCharacter2D` and `MapScene2D`, the
-  `animation.zip` schema-4 payload, the catalogs, and material/effect semantics.
+- [runtime.md](runtime.md) — the delivered tree, the schema-4 monster package,
+  map packages, and the playground checks.
 
 ## Repository
 
-- [../AGENTS.md](../AGENTS.md) — package boundaries, asset rules, validation
-  commands, and commit conventions.
-- [../README.md](../README.md) — setup, build, and playground commands.
+- [../AGENTS.md](../AGENTS.md) — crate boundaries, contracts, asset rules,
+  validation commands and commit conventions.
+- [../README.md](../README.md) — setup, commands and requirements.

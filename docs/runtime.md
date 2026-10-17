@@ -1,128 +1,67 @@
-# Runtime reference
+# Runtime
 
-Two delivered nodes consume the conversion output. Both live under
-`res://framewright/scripts/` and reference their shaders by `res://framewright/`
-path, so a downstream project copies the whole `framewright/` tree into its root.
+The delivered `framewright/` tree is consumed by a Godot project at
+`res://framewright/...`. Its scripts and shaders live in this repository under
+`runtime/scripts` and `runtime/shaders` and are embedded into the binary, so a
+delivered tree always matches the source that built it.
 
-## SymbolCharacter2D
+## Scripts
 
-`class_name SymbolCharacter2D extends Node2D` — plays one animation package.
+- `scripts/map_scene_2d.gd` — the map scene script. It collects the sprites and
+  timelines a scene was built from, applies each node's color transform through
+  the shared shaders, drives authored timelines at their recorded rate, and keeps
+  sorting, coverage and filter behavior in one place.
+- `scripts/symbol_character_2d.gd` — the monster character script. It loads a
+  schema-4 animation package, builds its atlas textures, and plays directions and
+  actions: a walk loops, a death plays once and clamps on its final authored pose.
+- `scripts/flash_adjust_color.gd` — the adjustment material the scene script uses
+  for whole-map color effects.
 
-```gdscript
-signal animation_finished(direction: String, action: String)
-signal animation_data_loaded(animation_path: String)
+## Shaders
 
-@export_file("*.zip", "*.json") var animation_data_path := ""
-@export var playing := true
-```
+`flash_color_filter`, `flash_adjust_color`, `map_color_transform`,
+`symbol_color_transform` and `symbol_character_effects` implement the Flash color
+transform, the map-wide adjustment and the symbol effect paths. They are shared
+by every scene: a scene references the script and the shaders, not copies of them.
 
-| Method | Purpose |
-|---|---|
-| `load_animation_data(path) -> bool` | load a package, reusing a cached one for the same path |
-| `preload_animation_data(path) -> bool` (static) | prepare a package before spawning players |
-| `clear_animation_data_cache(path := "")` (static) | drop one package, or all |
-| `get_cached_animation_data_count() -> int` (static) | cache size |
-| `play(direction, action)` | select a clip; directions are `down`, `left`, `up`, `right`, actions `walk`, `die` |
-| `get_direction()`, `get_action()`, `get_available_directions()`, `get_available_actions(direction)` | inspect the loaded package |
-| `set_anchor(anchor)`, `get_anchor()`, `get_anchor_candidates()` | placement relative to the authored registration point |
-| `get_content_bounds()`, `get_active_content_bounds()`, `get_active_render_bounds()` | layout bounds including effect margin |
-| `set_use_authored_root_scale(enabled)`, `is_using_authored_root_scale()`, `get_authored_root_scale()`, `has_non_unit_authored_root_scale()` | honour or ignore the SWF root scale |
-| `set_color_transform(multiplier, additive)` | whole-character tint |
-| `set_outline_glow(...)`, `clear_visual_effects()` | outline and glow while an effect is active |
-| `set_hovered(hovered)`, `set_highlight(enabled)`, `set_highlight_glow_strength(strength)` | hover/highlight presentation |
+## Monster packages
 
-Walk clips loop; death clips play once and clamp at the final pose. Nested
-MovieClips are evaluated offline on their own effective clock, and authored
-poses are stepped, never interpolated.
+`monsters/<id>/animation.zip` contains `animation.json` (schema 4) and its atlas
+pages (`atlas_<n>.svg` at a recorded raster scale).
 
-## MapScene2D
+`animation.json` is a compact, index-based document:
 
-`class_name MapScene2D extends Node2D` — the generated map root.
-
-```gdscript
-@export var artwork_bounds := Rect2()
-@export var clip_rect := Rect2()
-@export var gui_safe_rect := Rect2()
-@export var conversion_diagnostics: Dictionary = {}
-@export var ambient_enabled := false
-@export var source_playback_enabled := true
-```
-
-| Method | Purpose |
-|---|---|
-| `get_sorting_root() -> Node2D` | the Y-sorted `world` container; add actors here |
-| `set_color_transform(multiplier, additive)` | map-wide colour |
-| `set_entity_color_transform(entity, multiplier, additive)` | per-unit colour |
-| `set_adjust_color(hue, saturation, brightness, contrast)` | Flash Adjust Color, map-wide |
-| `set_entity_adjust_color(entity, hue, saturation, brightness, contrast)` | Flash Adjust Color per unit |
-| `set_ambient_enabled(enabled)` | synthetic ambient motion |
-| `set_source_frame(source_path, frame)` | set one source timeline's frame |
-| `invalidate_filter_contents(node)` | mark cached filter targets dirty after a custom edit |
-| `filter_statistics()`, `statistics()`, `set_anchor_debug(enabled)` | inspection |
-
-`set_adjust_color` takes hue in −180…180 and saturation, brightness, and
-contrast in −100…100, all defaulting to zero. `set_color_transform` uses
-normalized channels; the Flash matrix offset used by filters stays on the
-0…255 channel scale and leaves alpha unchanged.
-
-Colour order on a drawing leaf is: authored SWF colour transform, then Flash
-Adjust Color, then the runtime entity and map adjustments. Actors added to the
-sorting root keep their own materials and do not inherit map tint, opacity, or
-Adjust Color.
-
-## Package formats
-
-### `animation.zip`
-
-One member, `animation.json`, schema 4:
-
-| Field | Meaning |
-|---|---|
-| `fps` | authored source frame rate |
-| `atlas_pages` | `[path, width, height, raster_scale]`; `path` may be `zip://<member>` |
-| `symbols` | `[page, x, y, width, height, origin_x, origin_y]`, deduplicated |
-| `colors` | deduplicated colour transforms |
+| member | contents |
+| ------ | -------- |
+| `schema_version` | `4` |
+| `fps` | sampling rate of the package |
+| `atlas_pages` | `[path, width, height, raster_scale]` per page |
+| `symbols` | `[page, x, y, width, height, origin_x, origin_y]` per distinct symbol |
+| `colors` | colour transforms referenced by index |
+| `root_transform` | `[authored_matrix, unit_scale_matrix]` |
 | `directions` | `[name, matrix, [[action, animation_index], …]]` |
-| `animations` | `[loop, matrices, frames]`, where a frame row is `[symbol, matrix, color]` triples |
-| `max_visible_slots` | reusable `Sprite2D` slot capacity |
-| `content_bounds`, `content_bounds_without_root_scale` | layout bounds |
+| `animations` | `[loop, matrices, frames]`, frames being `[symbol, matrix]` or `[symbol, matrix, color]` |
+| `max_visible_slots` | widest frame in the package |
+| `content_bounds`, `content_bounds_without_root_scale` | bounds of everything drawn |
 
-Row order is draw order. Historical Flash track IDs and parent chains are not
-needed by the stepped payload. Placement rows are packed into integers when a
-player prepares the package, and the raw JSON arrays are released.
+Each frame is one authored pose: the pipeline never invents an interpolated one.
+`monsters/catalog.zip` holds `manifest.json` (schema 2) with every catalog key
+and the packages it maps to.
 
-Atlas pages are generated at 2× source geometry and drawn at source scale. When
-a page path is `zip://<member>`, the player reads the SVG from the package and
-rasterizes it once per cached kind at those dimensions.
+## Map packages
 
-### `catalog.zip`
+`maps/<id>/map.scn` is a compressed scene built by the engine, with its symbols
+under `maps/<id>/symbols/` or referenced from `maps/shared/`. `maps/catalog.json`
+lists every map with its scene path, clip rect and status; the playground reads it
+to load them all.
 
-One member, `manifest.json`, schema 2:
+## Playground checks
 
-```json
-{
-  "schema_version": 2,
-  "entries": {"<catalog-key>": {"resource": "<resource-id>", "package": "res://framewright/monsters/<resource-id>/animation.zip"}},
-  "packages": {"<resource-id>": {"package": "…", "catalog_keys": ["…"]}}
-}
+```sh
+godot --headless --path playground --script res://tests/test_all_maps.gd
+godot --headless --path playground --script res://tests/test_monster_packed_data.gd
+godot --headless --path playground --script res://tests/test_symbol_character_runtime.gd
 ```
 
-Catalog keys that share one SWF stay separate entries pointing at one package, so
-aliases survive conversion.
-
-### `catalog.json` (maps)
-
-`{ "version": 1, "entries": [ { "id", "name", "index", "need_lev?", "scene", "status" } ] }`.
-
-## Materials and effects
-
-Compiled colour materials are immutable and shared by kind and colour index. A
-`CanvasGroup` wraps a whole character only while a whole-character tint, outline,
-or glow is active. Filter targets use `UPDATE_ONCE` when dirty: a source variant
-change invalidates its enclosing targets, repeated identical states do not, and
-hidden targets keep their pending changes until shown. The runtime never reads
-texture data back from the GPU.
-
-Preload packages for kinds a level needs and clear the cache when players are
-removed; the first load of an embedded atlas costs CPU rasterization, and cached
-players do not rerasterize per instance or per animation tick.
+These load every catalog entry, validate the schema-4 packages and exercise the
+symbol runtime. A delivery that does not pass them is not shippable.

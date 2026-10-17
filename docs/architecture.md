@@ -1,85 +1,69 @@
 # Architecture
 
-## Goal
-
-Compile pure keyframe SWF timelines into one compact Godot resource tree that a
-downstream project copies into its root. The converter is an offline compiler,
-not a Flash runtime: it reads the SWF display list, expands nested timelines,
-and emits data a reusable `SymbolCharacter2D` / `MapScene2D` node assembles.
-
-## Package boundaries
-
-`tdsheep-forge` is a uv workspace. The root project is the application
-(`src/tdsheep_forge`); `packages/framewright` is the reusable library.
+Four crates, one binary, one delivered tree.
 
 ```text
-tdsheep_forge.manifest   interprets sys_config.json and projects consumed fields
-tdsheep_forge.recipes    recipe registry: maps, monsters
-tdsheep_forge.build      paths, tool preflight, provenance, staging, delivery
-tdsheep_forge.playground verification and mirroring for the Godot playground
-tdsheep_forge.cli        the `tdsheep-forge` console script
+tdsheep-forge (bin/lib)  →  framewright
+forge-godot (cdylib)     →  tdsheep-forge (job/report types), godot
+framewright-reference    →  Ruffle player stack (tooling only, delivered by nothing)
 ```
 
-```text
-framewright.swf          FWS/CWS parsing, shape records, display lists, selection
-framewright.animation    timeline flattening and resource-neutral compilation
-framewright.rendering    SVG, effects, static symbols
-framewright.atlas        deterministic vector atlas packing
-framewright.maps         map display-list compilation and scene emission
-framewright.optimize     reusable size and quality passes
-framewright.exporters    Godot resource and archive output, explicit namespace
-framewright.runtime      Godot runtime scripts, shaders, build tools (package data)
-```
+## `framewright` — the source library
 
-`framewright` never imports `tdsheep_forge` and never reads repository paths.
-Exporters take an explicit `res://framewright` namespace instead of discovering
-a `project.godot`.
+- `source/` frames FWS/CWS inputs strictly, decodes them through the pinned
+  Ruffle `swf` reader, and owns the resulting model: definitions, timelines,
+  placements, filters, ABC payloads. No decoder type escapes it.
+- `shape/` distils decoded shapes into ordered drawing paths.
+- `render/` writes SVG bodies, composes color-transform and filter markup, and
+  decides which characters are static symbols (including the clip outlines a
+  mask needs).
+- `timeline/` resolves display lists, evaluates nested clocks at exact rates,
+  selects directions and actions, and flattens everything into stepped poses
+  with deduplicated symbols — baking masks, filters and blends where the
+  delivered schema has no field for them.
+- `script/` recognizes the authored ActionScript that carries map bounds and the
+  terminal walk control, from decoded ABC structures and instructions.
 
-## Build pipeline
+## `tdsheep-forge` — the application
 
-```text
-sys_config.json
-  -> manifest projection (only consumed fields)
-  -> recipe selection (maps, monsters)
-  -> SWF parse -> timeline flatten -> symbols/atlas -> Godot resources
-  -> staging -> publication into outputs/delivered/framewright/
-  -> provenance record in outputs/intermediate/records/
-```
+- `manifest` projects `sys_config.json` into the resources a recipe converts,
+  grouping catalog aliases per resource.
+- `compile/` turns a source into a typed plan: `monster` (an animation bundle)
+  and `map` (a scene plan with layers, anchors, bounds and parts).
+- `optimize/` runs the recorded pass chains over the whole corpus, one barrier at
+  a time, with the engine measuring candidates.
+- `export/` is the process boundary: job and report schemas, the host project,
+  supervised Godot runs, artifact discovery.
+- `delivery/` writes the delivered forms: animation packages, catalogs, map
+  scenes, runtime embedding.
+- `build/` owns fingerprints, records, reuse, ownership, staging and
+  publication.
+- `playground/` verifies a delivery and mirrors it into the tracked project.
+- `cli` exposes the binary.
 
-Monsters compile to one `animation.zip` per resource holding a schema-4 JSON
-payload plus the embedded shared vector atlas pages. Maps compile to a
-compressed binary `map.scn` plus shared symbol atlases; the editable scene and
-readable manifest stay in intermediates.
+## `forge-godot` — the engine adapter
 
-## Runtime contract
+A cdylib GDExtension, pinned to `godot` 0.5.5 with its `api-4-7` feature, loaded
+by a fixed host project under `crates/forge-godot/host/`. It builds real
+`Node2D`, `CanvasGroup`, `Sprite2D`, `Polygon2D`, texture, material and shader
+objects, sets the runtime script and its exported properties, saves compressed
+scenes, reloads them, and inspects what the engine actually stored. It also
+extracts imported texture pixels and coverage for the size passes.
 
-`SymbolCharacter2D` loads one animation package, shares decoded package data and
-atlas textures by path, and reuses a pooled set of `Sprite2D` slots. Atlas pages
-referenced as `zip://member` are read from the package itself and rasterized once
-per cached kind.
+The extension is build tooling: it is compiled locally and never enters a
+delivered resource, so a downstream project loads the delivery with no extension
+present.
 
-`MapScene2D` holds ordered colour layers (`bg`, `mg`, `fg`), a Y-sorted `world`
-container, authored colour transforms, and source playback. Actors added to
-`get_sorting_root()` keep their own materials and do not inherit map tint.
+## `framewright-reference` — the oracle
 
-Generated scenes reference the delivered runtime and symbols by `res://` path.
-Binary scenes embed no resource identifiers, so a downstream project resolves
-them by path after it imports the source artwork.
+Renders one authored pose through Ruffle's player and compares two renders. It
+is a dependency of nothing, so the delivered pipeline never links the player. It
+needs a JRE to build, because Ruffle's build script compiles ActionScript with
+one; nothing else in the workspace does.
 
-## Timing policy
+## Determinism
 
-The source timeline keeps its authored FPS (normally 24). At each rendered frame
-the player selects the complete source pose for the current tick; walk clips
-loop, death clips play once and clamp, and nested MovieClips keep their own
-effective clock. SWF-only input cannot safely reconstruct missing tween poses,
-so runtime interpolation stays disabled for this corpus.
-
-## Limits
-
-Unsupported reachable features fail conversion instead of degrading to
-per-frame rasterization. The compiler supports the observed
-Shape/Shape2D–Shape4 records, nested sprites, PlaceObject2/3, frame labels,
-colour transforms, localized clip-depth masks, and the limited blur/glow filter
-cases in the corpus. Script-driven timeline control, morphs, bitmap fills,
-non-normal blend modes, 3D transforms, sound/video, and unsupported filters are
-rejected.
+Every delivered byte is a function of the inputs and the options. Archive
+metadata is fixed, resource identities are content-addressed, plans are built in
+a recorded order, and records contain no absolute paths or timestamps. Two clean
+builds in different directories produce the same aggregate delivery hash.

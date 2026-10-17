@@ -5,8 +5,8 @@ instead of carrying its own reader. This page records the pin, the boundary
 between Ruffle and this repository, and the reference oracle that answers
 whether the emitted SVG depicts the authored artwork.
 
-The Python implementation described in the other pages is unchanged and still
-the production path; this page documents the Rust workspace as it is built.
+This page documents the Rust implementation that the other pages describe: the
+pin, the adaptation boundary between Ruffle and this repository, and the oracle.
 
 ## The pin
 
