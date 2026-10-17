@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/framewright", "crates/framewright-reference"]
+members = ["crates/framewright", "crates/framewright-reference", "crates/tdsheep-forge"]
 resolver = "3"
 
 [workspace.package]
@@ -12,8 +12,9 @@ publish = false
 # Entries appear with the commit that first uses them.
 [workspace.dependencies]
 flate2 = "1.0"
+framewright = { path = "crates/framewright" }
 futures = "0.3"
-indexmap = "2"
+indexmap = { version = "2", features = ["serde"] }
 png = "0.18"
 # The reference oracle's player stack. Git-only (unpublished crates), declared
 # once here so an upgrade is a single edit; `crates/framewright-reference` is
@@ -21,10 +22,12 @@ png = "0.18"
 ruffle_core = { git = "https://github.com/ruffle-rs/ruffle", rev = "387ea68a46891b28e1579bc53725263396b4be38" }
 ruffle_render = { git = "https://github.com/ruffle-rs/ruffle", rev = "387ea68a46891b28e1579bc53725263396b4be38" }
 ruffle_render_wgpu = { git = "https://github.com/ruffle-rs/ruffle", rev = "387ea68a46891b28e1579bc53725263396b4be38" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 swf = { git = "https://github.com/ruffle-rs/ruffle", rev = "387ea68a46891b28e1579bc53725263396b4be38", default-features = false, features = ["flate2"] }
 thiserror = "2.0"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"

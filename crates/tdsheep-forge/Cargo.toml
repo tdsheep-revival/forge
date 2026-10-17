@@ -1,0 +1,25 @@
+[package]
+name = "tdsheep-forge"
+description = "Convert authored SWF resources into a compact Godot resource tree"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+framewright.workspace = true
+indexmap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+# The synthetic SWF builders live behind `framewright`'s non-default `fixtures`
+# feature, so the tests that need a source to convert enable it here.
+framewright = { path = "../framewright", features = ["fixtures"] }
+
+[lints]
+workspace = true

@@ -71,6 +71,16 @@ pipeline, which stays the production path until the cutover commit.
   pose through Ruffle's player stack and measures the difference between two
   renders. It is a dependency of nothing, so no delivered artifact links the
   player, and `docs/ruffle.md` records its workflow and requirements.
+- `tdsheep-forge` is the application: it reads the user-supplied manifest,
+  selects the SWF resources a recipe names, compiles each one through
+  `framewright`, and publishes one self-contained `framewright/` tree. A monster
+  ships as `monsters/<resource-id>/animation.zip` — a schema-4 `animation.json`
+  plus the vector atlas pages it references as `zip://` members — and
+  `monsters/catalog.zip` maps every catalog key to its package. Publication is
+  staged per resource: a failure records itself under `intermediate/failures/`
+  and leaves the previously delivered bundle and its catalog entry untouched.
+  The delivered runtime scripts and shaders are embedded with `include_bytes!`,
+  so they are never authored by this crate.
 
 ## Assets and outputs
 

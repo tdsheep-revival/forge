@@ -23,6 +23,10 @@ test:
 build:
     cargo build --workspace --locked
 
+# Convert the locally populated corpus into the delivered `framewright/` tree.
+build-monsters:
+    cargo run --release --locked -p tdsheep-forge -- build monsters
+
 # The reference oracle: renders one authored pose through Ruffle's player and
 # compares renders. It is tooling, never a delivery step; see docs/ruffle.md.
 oracle-capture +args:
