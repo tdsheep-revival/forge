@@ -62,8 +62,10 @@ pipeline, which stays the production path until the cutover commit.
   decoded shapes into ordered drawing paths through the pinned rendering crate
   (fills then strokes within a layer, layers in draw order, every style
   property carried through or rejected), `render` writes those paths as SVG
-  bodies with deterministic identities, and `core` holds the owned model
-  types. The crate's `fixtures` feature adds synthetic SWF builders for tests;
+  bodies with deterministic identities and composes the mask, filter and blend
+  groups the runtime cannot express per placement, `timeline` evaluates nested
+  authored clocks into stepped placement timelines, and `core` holds the owned
+  model types. The crate's `fixtures` feature adds synthetic SWF builders for tests;
   it is enabled through a dev-dependency, never by default.
 - `framewright-reference` is the reference render oracle: it draws one authored
   pose through Ruffle's player stack and measures the difference between two

@@ -14,6 +14,7 @@ pub mod core;
 pub mod render;
 pub mod shape;
 pub mod source;
+pub mod timeline;
 
 #[cfg(feature = "fixtures")]
 pub mod fixtures;

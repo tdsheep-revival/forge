@@ -13,8 +13,9 @@ mod error;
 mod frame;
 
 pub use document::{
-    AbcBody, Bitmap, BitmapStorage, Definition, DisplayRecord, Document, Filter, Font, Frame,
-    Header, LosslessFormat, Placement, PlacementUpdate, Sprite, Text, Timeline,
+    AbcBody, Bitmap, BitmapStorage, Blur, ColorMatrix, Convolution, Definition, DisplayRecord,
+    Document, DropShadow, Filter, Font, Frame, Glow, Header, LosslessFormat, Placement,
+    PlacementUpdate, Sprite, Text, Timeline,
 };
 pub use error::Error;
 

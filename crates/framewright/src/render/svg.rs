@@ -79,7 +79,7 @@ pub(crate) fn body(shape: &Shape, options: &SvgOptions) -> Result<SvgBody, Error
                     Winding::EvenOdd => "evenodd",
                 };
                 let paint = paint(style, &mut defs, &format!("g{index}"))?;
-                let data = outline(commands, true);
+                let data = path_data(commands);
                 write!(
                     paths,
                     "<path d=\"{data}\" fill=\"{paint}\" fill-rule=\"{rule}\"{} />",
@@ -204,7 +204,7 @@ fn write_gradient(
     write!(
         defs,
         "<{element} id=\"{id}\" gradientUnits=\"userSpaceOnUse\" gradientTransform=\"{}\"",
-        matrix(&gradient.matrix)
+        transform_attribute(&gradient.matrix)
     )
     .expect("writing to a string cannot fail");
     write!(
@@ -234,8 +234,17 @@ fn write_gradient(
     Ok(())
 }
 
+/// Writes the `d` attribute of a closed filling outline.
+///
+/// This is the entry point the symbol walker and the timeline bake step use for
+/// the geometry of a filled path, which is also the geometry of a Flash vector
+/// mask.
+pub(crate) fn path_data(commands: &[Command]) -> String {
+    outline(commands, true)
+}
+
 /// Writes the `d` attribute of one path.
-fn outline(commands: &[Command], close: bool) -> String {
+pub(crate) fn outline(commands: &[Command], close: bool) -> String {
     let mut data = String::new();
     let mut start = None;
     let mut end = None;
@@ -344,16 +353,16 @@ fn join(join: Join) -> &'static str {
     }
 }
 
-/// Formats an SVG transform for a gradient.
-fn matrix(transform: &Matrix) -> String {
+/// Formats an SVG `transform` attribute for an affine matrix.
+pub(crate) fn transform_attribute(matrix: &Matrix) -> String {
     format!(
         "matrix({} {} {} {} {} {})",
-        number(transform.a),
-        number(transform.b),
-        number(transform.c),
-        number(transform.d),
-        number(transform.tx),
-        number(transform.ty),
+        number(matrix.a),
+        number(matrix.b),
+        number(matrix.c),
+        number(matrix.d),
+        number(matrix.tx),
+        number(matrix.ty),
     )
 }
 
@@ -411,7 +420,7 @@ fn check_finite(shape: &Shape, options: &SvgOptions) -> Result<(), Error> {
 /// same `f32`, so a source value of 819.2 is written `819.2` instead of the
 /// binary approximation behind it. Values within [`EPSILON`] of zero are
 /// written as zero.
-fn number(value: f32) -> String {
+pub(crate) fn number(value: f32) -> String {
     if !value.is_finite() || value.abs() < EPSILON {
         return String::from("0");
     }
