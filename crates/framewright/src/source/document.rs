@@ -626,7 +626,14 @@ impl<'a> Loader<'a> {
         let mut up = Vec::new();
         let mut fallback = Vec::new();
         for record in &button.records {
-            if record.states.contains(swf::ButtonState::HIT_TEST) {
+            // A record's hit-test bit marks the area that answers the mouse; it
+            // says nothing about what the record draws. A record that also
+            // carries a visual state is that state's artwork and must stay, and
+            // a record carrying only the hit-test bit is not artwork at all.
+            if !record
+                .states
+                .intersects(swf::ButtonState::UP | swf::ButtonState::OVER | swf::ButtonState::DOWN)
+            {
                 continue;
             }
             let placement = Placement {

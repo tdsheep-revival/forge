@@ -29,6 +29,9 @@ build-monsters:
 
 # Verify the delivered tree against its records, re-lock the tracked playground
 # lock and mirror the delivery into the playground.
+sync:
+    cargo run --release --locked -p tdsheep-forge -- playground sync --update-lock --with-debug
+
 # The reference oracle: renders one authored pose through Ruffle's player and
 # compares renders. It is tooling, never a delivery step; see docs/ruffle.md.
 oracle-capture +args:

@@ -12,6 +12,7 @@ use framewright::core::geometry::FrameRate;
 use framewright::core::ids::CharacterId;
 
 use crate::build::{self, BuildKind, BuildOptions, BuildPaths, Profile};
+use crate::playground;
 
 /// The parsed command line.
 enum Invocation {
@@ -19,6 +20,17 @@ enum Invocation {
     Help,
     /// Run a build.
     Build(BuildPaths, BuildOptions),
+    /// Verify a delivery and mirror it into the playground.
+    Sync {
+        /// Resolved build locations.
+        paths: BuildPaths,
+        /// The Godot project that consumes the delivery.
+        playground: PathBuf,
+        /// Whether to rewrite the tracked lock.
+        update_lock: bool,
+        /// Whether to mirror the readable intermediates too.
+        with_debug: bool,
+    },
 }
 
 /// Runs the tool and returns its exit code.
@@ -41,6 +53,21 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> i32 {
                 error.exit_code()
             }
         },
+        Ok(Invocation::Sync {
+            paths,
+            playground: directory,
+            update_lock,
+            with_debug,
+        }) => match playground::sync(&paths, &directory, update_lock, with_debug) {
+            Ok(report) => {
+                println!("{report}");
+                0
+            }
+            Err(error) => {
+                eprintln!("error: {error}");
+                error.exit_code()
+            }
+        },
         Err(message) => {
             eprintln!("error: {message}");
             eprintln!("{}", usage(&program));
@@ -57,6 +84,9 @@ fn parse(arguments: &[String]) -> Result<Invocation, String> {
     let mut options = BuildOptions::default();
     let mut positionals: Vec<String> = Vec::new();
     let mut sprite_fps: Vec<String> = Vec::new();
+    let mut playground_dir: Option<PathBuf> = None;
+    let mut update_lock = false;
+    let mut with_debug = false;
     let mut help = false;
 
     let mut index = 0;
@@ -88,6 +118,9 @@ fn parse(arguments: &[String]) -> Result<Invocation, String> {
             "--only" => options.only.push(value()?),
             "--force" => options.force = true,
             "--debug-json" => options.debug_json = true,
+            "--update-lock" => update_lock = true,
+            "--with-debug" => with_debug = true,
+            "--playground-dir" => playground_dir = Some(PathBuf::from(value()?)),
             "--sprite-fps" => sprite_fps.push(value()?),
             "--profile" => {
                 let name = value()?;
@@ -113,6 +146,13 @@ fn parse(arguments: &[String]) -> Result<Invocation, String> {
         .ok_or_else(|| "a command is required".to_string())?;
     match command.as_str() {
         "build" => {
+            if playground_dir.is_some() || update_lock || with_debug {
+                return Err(
+                    "--update-lock, --with-debug and --playground-dir only apply to \
+                     `playground sync`"
+                        .to_string(),
+                );
+            }
             let kind = positionals
                 .next()
                 .ok_or_else(|| "build requires a resource kind".to_string())?;
@@ -123,6 +163,25 @@ fn parse(arguments: &[String]) -> Result<Invocation, String> {
                 format!("unrecognized resource kind '{kind}'; expected monsters or all")
             })?;
             Ok(Invocation::Build(paths, options))
+        }
+        "playground" => {
+            let action = positionals
+                .next()
+                .ok_or_else(|| "playground requires an action".to_string())?;
+            if action != "sync" {
+                return Err(format!(
+                    "unrecognized playground action '{action}'; expected sync"
+                ));
+            }
+            if let Some(extra) = positionals.next() {
+                return Err(format!("unrecognized argument '{extra}'"));
+            }
+            Ok(Invocation::Sync {
+                paths,
+                playground: playground_dir.unwrap_or_else(|| root.join("playground")),
+                update_lock,
+                with_debug,
+            })
         }
         other => Err(format!("unrecognized command '{other}'")),
     }
@@ -160,6 +219,7 @@ fn usage(program: &str) -> String {
          \n\
          Usage:\n\
          \x20 {program} [OPTIONS] build <monsters|all>\n\
+         \x20 {program} [OPTIONS] playground sync [--update-lock] [--with-debug]\n\
          \n\
          Options:\n\
          \x20 --assets-dir <DIR>        directory holding <resource>.swf (default: inputs/swf)\n\
@@ -175,6 +235,9 @@ fn usage(program: &str) -> String {
          \x20 --sprite-fps <RESOURCE:CHARACTER_ID=FPS>\n\
          \x20                             nested clip rate for one resource; repeatable\n\
          \x20 --profile <rendering|size>  conversion profile (default: rendering)\n\
+         \x20 --playground-dir <DIR>    playground project directory (default: ./playground)\n\
+         \x20 --update-lock             refresh the tracked playground/assets.lock.json\n\
+         \x20 --with-debug              also mirror readable intermediates into playground/debug/\n\
          \x20 -h, --help                show this message and exit"
     )
 }

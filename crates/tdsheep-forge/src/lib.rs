@@ -21,6 +21,9 @@
 //!
 //! Every conversion records what it was made from in [`build::provenance`], so a
 //! later build reuses the resources whose inputs, compiler and delivered bytes are
+//! unchanged instead of converting them again. [`playground`] verifies a delivery
+//! against those records and mirrors it into the tracked Godot playground, so the
+//! playground only ever consumes resources the repository can account for.
 
 pub mod atlas;
 pub mod build;
@@ -28,4 +31,5 @@ pub mod cli;
 pub mod compile;
 pub mod delivery;
 pub mod manifest;
+pub mod playground;
 pub(crate) mod wire;

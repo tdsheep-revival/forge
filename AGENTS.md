@@ -88,7 +88,10 @@ pipeline, which stays the production path until the cutover commit.
   delivered file still matches its hash, which is what makes a repeat build
   cheap; `--force` converts regardless and `--only` merges into the recorded
   ownership instead of replacing it. `intermediate/owned.json` is the only list
-  of files a cleanup may delete.
+  of files a cleanup may delete. `tdsheep-forge playground sync` verifies the
+  delivered tree against the records, re-locks `playground/assets.lock.json` with
+  `--update-lock`, and mirrors the tree (and, with `--with-debug`, the readable
+  intermediates) into the tracked playground.
 
 ## Assets and outputs
 
