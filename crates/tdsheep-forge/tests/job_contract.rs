@@ -55,6 +55,7 @@ fn asset() -> AssetSpec {
         bounds: [-1.0, -2.0, 3.0, 4.0],
         raster_scale: 2.0,
         coverage_color: None,
+        compression: None,
     }
 }
 
@@ -151,6 +152,7 @@ fn plane_asset() -> AssetSpec {
         bounds: [0.0, 0.0, 2.0, 2.0],
         raster_scale: 1.0,
         coverage_color: Some([0.25, 0.5, 0.75, 1.0]),
+        compression: None,
     }
 }
 

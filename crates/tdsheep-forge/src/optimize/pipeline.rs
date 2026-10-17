@@ -64,12 +64,12 @@ use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 
 use super::measure::{
-    self, CONTRACT_VERSION as MEASURE_CONTRACT, CoveragePlane, Gates, ImageError, MeasureBatch,
-    MeasureJob, MeasureReport, MeasureTarget, MeasuredAsset,
+    self, CONTRACT_VERSION as MEASURE_CONTRACT, CoveragePlane, Gates, ImageError, ImportSettings,
+    MeasureBatch, MeasureJob, MeasureReport, MeasureTarget, MeasuredAsset,
 };
 use super::{
-    OPTIMIZATION_VERSION, OptimizeError, OptimizeOptions, PASS_CHAIN, REFINEMENT_CHAIN, coverage,
-    crop, format, geometry, palette, resolution, shared, tiles, unused,
+    OPTIMIZATION_VERSION, OptimizeError, OptimizeOptions, PASS_CHAIN, REFINEMENT_CHAIN,
+    compression, coverage, crop, format, geometry, palette, resolution, shared, tiles, unused,
 };
 use crate::build::staging::StagingDirectory;
 use crate::compile::map::{
@@ -111,8 +111,14 @@ const STAGES: [Option<PassFn>; PASS_CHAIN.len()] = [
 /// Positional for the same reason as [`STAGES`]: refinement is a second chain
 /// with its own order, and a pass of it runs after every plan of the build has
 /// finished the size chain.
-const REFINEMENT_STAGES: [Option<PassFn>; REFINEMENT_CHAIN.len()] =
-    [None, None, Some(tiles::tile), None, None, None];
+const REFINEMENT_STAGES: [Option<PassFn>; REFINEMENT_CHAIN.len()] = [
+    None,
+    None,
+    Some(tiles::tile),
+    Some(compression::compress),
+    None,
+    None,
+];
 
 /// How many recorded passes one plan's chain runs.
 const CHAIN_LENGTH: usize = PASS_CHAIN.len() + REFINEMENT_CHAIN.len();
@@ -358,6 +364,46 @@ pub enum Change {
         error: ImageError,
         /// The worst magnified detail patch, when patches were sampled.
         patches: Option<ImageError>,
+    },
+    /// An asset's texture is imported VRAM-compressed.
+    Compressed {
+        /// The asset's delivered path.
+        asset: String,
+        /// The engine's `compress/mode` the asset is imported with.
+        mode: u8,
+        /// The measurement that accepted the candidate.
+        error: ImageError,
+        /// The worst magnified detail patch, when patches were sampled.
+        patches: Option<ImageError>,
+        /// The GPU bytes the compressed import costs.
+        gpu_bytes: u64,
+        /// The GPU bytes the lossless import cost.
+        previous_gpu_bytes: u64,
+        /// The imported artifact bytes the compressed import takes.
+        imported_bytes: u64,
+        /// The imported artifact bytes the lossless import took.
+        previous_imported_bytes: u64,
+    },
+    /// A compression candidate did not pass every recorded gate.
+    CompressionRejected {
+        /// The asset's delivered path.
+        asset: String,
+        /// The engine's `compress/mode` the candidate was imported with.
+        mode: u8,
+        /// The recorded gate that refused it.
+        reason: String,
+        /// The measurement that rejected it, when it was measured at all.
+        error: Option<ImageError>,
+        /// The worst magnified detail patch, when patches were sampled.
+        patches: Option<ImageError>,
+        /// The GPU bytes the compressed import would have cost.
+        gpu_bytes: u64,
+        /// The GPU bytes the lossless import costs.
+        previous_gpu_bytes: u64,
+        /// The imported artifact bytes the compressed import would have taken.
+        imported_bytes: u64,
+        /// The imported artifact bytes the lossless import takes.
+        previous_imported_bytes: u64,
     },
     /// An asset's artwork became ordered native-geometry and texture parts.
     Geometry {
@@ -706,6 +752,7 @@ fn measure_wave(
                 path: entry.path.clone(),
                 pixels: pixels.join(format!("{wave:03}-{job:03}-{position:03}-pixels.png")),
                 coverage: pixels.join(format!("{wave:03}-{job:03}-{position:03}-coverage.png")),
+                import: entry.import,
             })
             .collect();
         jobs.push(MeasureJob {
@@ -782,6 +829,14 @@ pub(super) struct BarrierEntry {
     pub(super) asset: MapAsset,
     /// The resource path to write it at.
     pub(super) path: String,
+    /// The import settings the barrier seeds before it imports the asset.
+    ///
+    /// A trial that has to be imported differently — the VRAM-compressed
+    /// candidate the compression pass stages — names them here, and the barrier
+    /// writes them into the candidate's sidecar before the import pass so the
+    /// engine imports it that way. An entry measured as the delivery imports the
+    /// asset carries none.
+    pub(super) import: Option<ImportSettings>,
 }
 
 impl BarrierEntry {
@@ -790,6 +845,16 @@ impl BarrierEntry {
         Self {
             asset: asset.clone(),
             path: state.path_of(asset),
+            import: None,
+        }
+    }
+
+    /// Returns the entry for one candidate staged under its own path.
+    pub(super) fn at(asset: &MapAsset, path: String, import: Option<ImportSettings>) -> Self {
+        Self {
+            asset: asset.clone(),
+            path,
+            import,
         }
     }
 }

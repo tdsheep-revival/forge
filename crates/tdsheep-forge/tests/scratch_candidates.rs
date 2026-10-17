@@ -64,6 +64,7 @@ fn scratch_candidates() {
                 ],
                 raster_scale: 2.0,
                 coverage_color: None,
+                compression: None,
             },
         )
         .expect("the asset is staged");
@@ -71,6 +72,7 @@ fn scratch_candidates() {
             path,
             pixels: pixels.join(format!("{name}-pixels.png")),
             coverage: pixels.join(format!("{name}-coverage.png")),
+            import: None,
         });
     }
     let job = measure::MeasureJob {

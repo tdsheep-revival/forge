@@ -18,6 +18,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::compile::map::MapDiagnostics;
+use crate::optimize::measure::ImportSettings;
 
 /// Contract revision of the job and report wire form.
 ///
@@ -31,7 +32,9 @@ use crate::compile::map::MapDiagnostics;
 /// lossless WebP form they are delivered in. Revision 5 adds the per-vertex
 /// colors and the several outlines one polygon node may carry, which is how a
 /// tiling draws its solid cells, and the color a coverage plane is drawn in.
-pub const CONTRACT_VERSION: u32 = 5;
+/// Revision 6 adds the imported-texture compression a refinement pass accepted,
+/// which the host seeds into the asset's import sidecar before the import pass.
+pub const CONTRACT_VERSION: u32 = 6;
 
 /// Everything one scene export needs.
 ///
@@ -223,6 +226,14 @@ pub struct AssetSpec {
     /// is drawn in. An asset that is not a coverage plane carries none.
     #[serde(default)]
     pub coverage_color: Option<[f64; 4]>,
+    /// The imported-texture compression a refinement pass accepted for the asset.
+    ///
+    /// The host seeds the asset's import sidecar with these settings before the
+    /// export's import pass, so the texture is imported compressed, and the
+    /// sidecar the engine writes afterwards is the one the delivery publishes
+    /// beside the texture. Absent for a texture no trial accepted.
+    #[serde(default)]
+    pub compression: Option<ImportSettings>,
 }
 
 /// The form one asset is materialized in.

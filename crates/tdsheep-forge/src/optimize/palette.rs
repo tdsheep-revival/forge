@@ -130,10 +130,7 @@ pub(super) fn quantize<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeEr
     }
     let entries: Vec<BarrierEntry> = candidates
         .iter()
-        .map(|candidate| BarrierEntry {
-            asset: candidate.asset.clone(),
-            path: candidate.path.clone(),
-        })
+        .map(|candidate| BarrierEntry::at(&candidate.asset, candidate.path.clone(), None))
         .collect();
     Ok(state.barrier(
         entries,

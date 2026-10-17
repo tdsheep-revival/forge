@@ -596,8 +596,10 @@ fn local_rmse(error: &[f32], width: u32, height: u32) -> f64 {
 /// Contract revision of the measurement wire form.
 ///
 /// Revision 2 is the batched form: one barrier carries the jobs of every map a
-/// build is optimizing, and the engine answers with one report per job.
-pub const CONTRACT_VERSION: u32 = 2;
+/// build is optimizing, and the engine answers with one report per job. Revision
+/// 3 adds the GPU footprint of the imported texture and the import settings a
+/// barrier applies before it imports a trial.
+pub const CONTRACT_VERSION: u32 = 3;
 
 /// One measurement barrier's request for one resource.
 ///
@@ -628,6 +630,34 @@ pub struct MeasureTarget {
     pub pixels: PathBuf,
     /// The absolute file the coverage plane is dumped to.
     pub coverage: PathBuf,
+    /// The import settings the barrier applies before it imports the asset.
+    ///
+    /// A trial that has to be imported differently from the delivery — a
+    /// VRAM-compressed candidate, which only the GPU-compression pass stages —
+    /// names its settings here. The barrier seeds the asset's `.import` sidecar
+    /// with them, so the engine itself imports the asset that way, and the
+    /// sidecar the barrier reads back afterwards is the engine's own output. An
+    /// asset a barrier measures as the delivery imports it carries none, and its
+    /// sidecar is written by the import pass alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import: Option<ImportSettings>,
+}
+
+/// The imported-texture settings one trial asks the engine to import with.
+///
+/// The settings are the ones the delivery publishes beside an accepted texture:
+/// the same record names the override a measurement barrier applies and the
+/// compression a delivered asset carries, so what a barrier measured and what
+/// the delivery ships are the same import.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImportSettings {
+    /// Godot's `compress/mode` the texture is imported with.
+    ///
+    /// The recorded compression trials use mode `2`, the engine's
+    /// VRAM-compressed form; a texture a trial did not accept keeps the import
+    /// the delivery already gave it.
+    pub compress_mode: u8,
 }
 
 /// One build's measurement barrier: every map's job, in one request.
@@ -679,7 +709,18 @@ pub struct MeasuredAsset {
     /// The imported texture's height in pixels.
     pub height: u32,
     /// The size of the imported texture the engine holds.
+    ///
+    /// This is the size of the artifact the engine imported — the `.ctex` the
+    /// importer wrote — which is what the delivered package pays for it.
     pub imported_bytes: u64,
+    /// The bytes the imported texture occupies as the engine holds it.
+    ///
+    /// For a lossless import this is the texture's own data — four bytes per
+    /// texel for a picture and one for a mask; for a VRAM-compressed import it is
+    /// the compressed block data, which is what the GPU footprint of the
+    /// delivered texture is. The compression pass gates on this, so it is the
+    /// engine's own measure of the imported image rather than a recomputation.
+    pub gpu_bytes: u64,
     /// The pixel dump the engine wrote.
     pub pixels: PathBuf,
     /// The coverage dump the engine wrote.

@@ -330,13 +330,14 @@ fn candidate_entries(
         assembly.key = digest(&markup);
         assembly.svg = markup;
         assembly.raster = None;
-        entries.push(BarrierEntry {
-            path: format!(
+        entries.push(BarrierEntry::at(
+            &assembly,
+            format!(
                 "{}/{CANDIDATE_PREFIX}-{}.svg",
                 state.asset_dir, assembly.key
             ),
-            asset: assembly,
-        });
+            None,
+        ));
         slots.push(Slot::Assembly(position));
         for (part, value) in candidate.parts.parts.iter().enumerate() {
             let Part::Raster { body } = value else {

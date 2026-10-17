@@ -71,6 +71,11 @@ framewright/maps/shared/       artwork several maps deliver once
 framewright/maps/catalog.json
 ```
 
+A texture the `04-gpu-compression` pass accepted is delivered with the engine's
+own `.import` sidecar beside it (`symbols/<key>.png.import`), because a downstream
+project needs those settings to import the texture compressed. The sidecar is the
+engine's output for the delivered source, never authored by the build.
+
 Maps are compressed binary scenes with shared symbols; readable `.tscn` and
 manifests stay in `outputs/intermediate/`. Diagnostics, captures and debug data
 are never delivered. The tracked playground consumes exactly that tree:
@@ -124,7 +129,9 @@ Tracked: source code, documentation, `runtime/`, the playground project, tests,
 and `playground/assets.lock.json`. Ignored and populated locally:
 `inputs/swf/`, `inputs/sys_config.json`, `outputs/`, `playground/framewright/`,
 `playground/debug/`. Never track raw assets, `.import` sidecars, `.godot/`
-caches, captures or build output.
+caches, captures or build output. The `.import` rule is about git tracking, not
+about the delivered tree: an accepted compression sidecar is delivered with its
+texture and is not committed.
 
 The Apache License 2.0 covers the software only. Raw game assets and their
 converted derivatives are never covered by it and keep their owners' rights.

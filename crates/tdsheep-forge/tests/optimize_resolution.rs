@@ -185,6 +185,7 @@ fn a_fractional_factor_still_lands_the_artwork() {
         format: tdsheep_forge::compile::map::MapAssetFormat::Svg,
         effect_kind: None,
         coverage_color: None,
+        compression: None,
     };
     let path = String::from("res://framewright/maps/m1/symbols/fixture.svg");
     let before = asset_spec(&asset, &path);

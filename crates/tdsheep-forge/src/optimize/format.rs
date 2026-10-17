@@ -83,10 +83,7 @@ pub(super) fn encode<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeErro
     }
     let entries: Vec<BarrierEntry> = candidates
         .iter()
-        .map(|candidate| BarrierEntry {
-            asset: candidate.asset.clone(),
-            path: candidate.path.clone(),
-        })
+        .map(|candidate| BarrierEntry::at(&candidate.asset, candidate.path.clone(), None))
         .collect();
     Ok(state.barrier(
         entries,

@@ -172,6 +172,7 @@ fn measure_asset(project: &Path, target: &MeasureTarget) -> MeasuredAsset {
         width: 0,
         height: 0,
         imported_bytes: 0,
+        gpu_bytes: 0,
         pixels: target.pixels.clone(),
         coverage: target.coverage.clone(),
         error: None,
@@ -190,6 +191,12 @@ fn measure_asset(project: &Path, target: &MeasureTarget) -> MeasuredAsset {
     }
     entry.width = width as u32;
     entry.height = height as u32;
+    // The imported image's own data size is what the texture costs the GPU as
+    // the engine holds it: four bytes per texel for a lossless picture, one for
+    // a mask, and the compressed block data for a VRAM-compressed import. It is
+    // read before the dumps, because saving the pixels of a compressed texture
+    // has to decompress it.
+    entry.gpu_bytes = u64::try_from(image.get_data_size()).unwrap_or(0);
     match write_dump(&image, &target.pixels) {
         Ok(()) => {}
         Err(error) => {
@@ -240,9 +247,12 @@ fn write_dump(image: &Gd<Image>, path: &Path) -> Result<(), String> {
 /// size passes store — carries it in its own value, so which channel the coverage
 /// is read from is decided from the format the engine imported the texture as.
 ///
-/// The image is copied before it is converted to RGBA8, because a Godot object
-/// handle is a reference: converting a clone would convert the image being
-/// measured, and the format read after it would be the converted one.
+/// A VRAM-compressed texture is decompressed into the picture's own format before
+/// its coverage is read: block data has no alpha channel to ask about, and the
+/// engine refuses to convert it. The image is copied before anything is done to
+/// it, because a Godot object handle is a reference: converting a clone would
+/// convert the image being measured, and the format read after it would be the
+/// converted one.
 fn write_coverage(image: &Gd<Image>, path: &Path) -> Result<(), String> {
     let width = image.get_width();
     let height = image.get_height();
@@ -253,6 +263,17 @@ fn write_coverage(image: &Gd<Image>, path: &Path) -> Result<(), String> {
             "the engine could not copy the measured texture",
         ));
     };
+    // A texture the engine imported VRAM-compressed holds block data, which
+    // cannot be converted or read a texel at a time: it is decompressed into the
+    // picture's own format first. The coverage is then read from that format,
+    // because a compressed block format carries no alpha channel of its own to
+    // ask about.
+    if rgba.is_compressed() && rgba.decompress() != godot::global::Error::OK {
+        return Err(String::from(
+            "the engine could not decompress the measured texture",
+        ));
+    }
+    let decoded = rgba.get_format();
     rgba.convert(Format::RGBA8);
     let data = rgba.get_data().to_vec();
     if data.len() < (width as usize) * (height as usize) * 4 {
@@ -262,8 +283,8 @@ fn write_coverage(image: &Gd<Image>, path: &Path) -> Result<(), String> {
             (width as usize) * (height as usize) * 4
         ));
     }
-    let alpha = has_alpha(format);
-    let plane = coverage_source(format);
+    let alpha = has_alpha(decoded);
+    let plane = coverage_source(decoded);
     let mut plane_bytes = vec![0_u8; (width as usize) * (height as usize) * 4];
     for index in 0..(width as usize) * (height as usize) {
         let coverage = if alpha {

@@ -191,6 +191,7 @@ fn a_document_that_is_not_the_generated_form_is_not_cropped() {
         format: tdsheep_forge::compile::map::MapAssetFormat::Svg,
         effect_kind: None,
         coverage_color: None,
+        compression: None,
     };
     assert_eq!(cropped_asset(&asset, [1, 1, 2, 2]), None);
 }

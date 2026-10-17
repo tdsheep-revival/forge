@@ -121,10 +121,7 @@ pub(super) fn reduce<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeErro
     }
     let entries: Vec<BarrierEntry> = trials
         .iter()
-        .map(|trial| BarrierEntry {
-            asset: trial.asset.clone(),
-            path: trial.path.clone(),
-        })
+        .map(|trial| BarrierEntry::at(&trial.asset, trial.path.clone(), None))
         .collect();
     Ok(state.barrier(
         entries,

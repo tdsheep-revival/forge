@@ -136,7 +136,8 @@ fn the_engine_re_reads_the_stored_webp_and_keeps_only_what_passes() {
             "06-coverage",
             "07-palette",
             "08-format",
-            "03-tiles"
+            "03-tiles",
+            "04-gpu-compression"
         ]
     );
     let formatted = report.changes.iter().find_map(|change| match change {

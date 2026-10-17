@@ -6,6 +6,10 @@
 //! the manifest is the audit trail.
 //!
 //! Delivered per resource: `maps/<id>/map.scn` and `maps/<id>/symbols/*`.
+//! A texture the compression pass accepted is delivered with the engine's own
+//! `.import` sidecar beside it — `maps/<id>/symbols/<key>.png.import` — because a
+//! downstream project needs those settings to import the texture compressed;
+//! a texture no trial accepted has no sidecar and imports losslessly.
 //! Readable, and never delivered: `maps/<id>/map.json` (the manifest) and
 //! `maps/<id>/map.tscn` (the same scene in text form). All maps of a build
 //! share one catalog at `maps/catalog.json`.
@@ -66,6 +70,9 @@ pub enum MapError {
     /// A catalog entry does not describe a map.
     #[error("{0}")]
     Catalog(String),
+    /// The engine did not import a texture the way the size chain accepted.
+    #[error("{0}")]
+    Import(String),
     /// A payload could not be serialized.
     #[error("{0}")]
     Json(#[from] serde_json::Error),
@@ -75,7 +82,7 @@ impl MapError {
     /// The process exit code this failure deserves.
     pub fn exit_code(&self) -> i32 {
         match self {
-            Self::Delivery(_) | Self::Catalog(_) | Self::Json(_) => 1,
+            Self::Delivery(_) | Self::Catalog(_) | Self::Import(_) | Self::Json(_) => 1,
             Self::Export(error) => error.exit_code(),
         }
     }
@@ -138,9 +145,30 @@ pub fn convert_scene(
             )
         };
         files.push(DeliveredFile {
-            relative,
+            relative: relative.clone(),
             bytes: asset.bytes.clone(),
         });
+        // A texture the compression pass accepted is imported compressed by the
+        // engine, and the sidecar it wrote is published beside the texture so a
+        // downstream project imports it the same way. The sidecar is read back
+        // from the export project — it is the engine's own output for these
+        // bytes — and checked against the setting the pass accepted before it is
+        // delivered.
+        if let Some(settings) = asset.spec.compression {
+            let import = crate::export::host::read_import(&job.project_dir, &asset.spec.path)?;
+            let declared = declared_compression(&String::from_utf8_lossy(&import));
+            if declared != Some(settings.compress_mode) {
+                return Err(MapError::Import(format!(
+                    "the engine imported '{}' with compress/mode={declared:?} where the \
+                     compression pass accepted {}",
+                    asset.spec.path, settings.compress_mode
+                )));
+            }
+            files.push(DeliveredFile {
+                relative: format!("{relative}.import"),
+                bytes: import,
+            });
+        }
     }
 
     let manifest = readable_manifest(plan, &asset_dir);
@@ -200,6 +228,7 @@ pub fn asset_spec(asset: &crate::compile::map::MapAsset, path: &str) -> AssetSpe
         ],
         raster_scale: asset.raster_scale,
         coverage_color: asset.coverage_color,
+        compression: asset.compression,
     }
 }
 
@@ -754,6 +783,19 @@ fn read_produced(
             path: relative.to_string(),
             source: error,
         })
+    })
+}
+
+/// Returns the texture compression one `.import` sidecar declares.
+///
+/// The sidecar is the engine's own output, so the value is read out of the
+/// `[params]` entry the importer wrote rather than assumed from the seed the
+/// export applied.
+fn declared_compression(text: &str) -> Option<u8> {
+    text.lines().find_map(|line| {
+        line.trim()
+            .strip_prefix("compress/mode=")
+            .and_then(|value| value.trim().parse().ok())
     })
 }
 

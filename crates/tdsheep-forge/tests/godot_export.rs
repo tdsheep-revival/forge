@@ -98,6 +98,7 @@ fn small_job(project: &Path) -> ExportJob {
             bounds: [0.0, 0.0, 4.0, 4.0],
             raster_scale: 1.0,
             coverage_color: None,
+            compression: None,
         }],
         diagnostics: diagnostics(),
     }

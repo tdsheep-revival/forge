@@ -264,6 +264,7 @@ fn the_engine_measures_the_textures_it_imported() {
         bounds: [0.0, 0.0, 16.0, 12.0],
         raster_scale: 1.0,
         coverage_color: None,
+        compression: None,
     };
     tdsheep_forge::export::host::materialize_asset(&tools, &project, &asset)
         .expect("the asset is staged");
@@ -271,6 +272,7 @@ fn the_engine_measures_the_textures_it_imported() {
         path: asset.path.clone(),
         pixels: pixels.join("pixels.png"),
         coverage: pixels.join("coverage.png"),
+        import: None,
     };
     let job = measure::MeasureJob {
         contract: measure::CONTRACT_VERSION,
@@ -313,6 +315,7 @@ fn job(resource: &str, path: &str) -> measure::MeasureJob {
             path: path.to_string(),
             pixels: PathBuf::from("/tmp/pixels.png"),
             coverage: PathBuf::from("/tmp/coverage.png"),
+            import: None,
         }],
     }
 }
@@ -341,6 +344,7 @@ fn the_measurement_batch_round_trips_through_its_wire_form() {
                 width: 16,
                 height: 12,
                 imported_bytes: 768,
+                gpu_bytes: 768,
                 pixels: PathBuf::from("/tmp/pixels.png"),
                 coverage: PathBuf::from("/tmp/coverage.png"),
                 error: None,

@@ -264,6 +264,7 @@ fn candidate(
                     format: MapAssetFormat::Png,
                     effect_kind: None,
                     coverage_color: None,
+                    compression: None,
                 });
                 slot
             }

@@ -28,6 +28,17 @@
 //! contract revision this build speaks, and the run must have produced exactly
 //! the nodes the job asked for. A report that does not hold up fails the
 //! export: the delivery publishes nothing this host did not read back.
+//!
+//! # Import settings
+//!
+//! A texture the compression pass accepted, and the VRAM-compressed candidate a
+//! measurement barrier has to trial, are imported with settings the engine is
+//! asked for rather than guesses: the host seeds the asset's `.import` sidecar
+//! with the recorded `compress/mode` before the import pass, the engine imports
+//! the asset that way and rewrites the sidecar from the source and those settings,
+//! and [`read_import`] hands back the file *the engine wrote*. What the delivery
+//! publishes beside an accepted texture is therefore engine output, and what a
+//! barrier measured is the engine's own decode of the compressed import.
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -41,7 +52,9 @@ use super::{
 };
 use crate::build::fingerprint;
 use crate::delivery::runtime::RUNTIME_FILES;
-use crate::optimize::measure::{self, MeasureBatch, MeasureBatchReport, MeasureJob, MeasureReport};
+use crate::optimize::measure::{
+    self, ImportSettings, MeasureBatch, MeasureBatchReport, MeasureJob, MeasureReport,
+};
 use crate::wire;
 
 /// Deadline of the import pass, in seconds.
@@ -112,6 +125,9 @@ pub fn export_scene_with_deadlines(
     write_runtime_layer(project, &job.namespace)?;
     for asset in &job.assets {
         materialize_asset(tools, project, asset)?;
+        if let Some(settings) = asset.compression {
+            seed_import(project, &asset.path, settings)?;
+        }
     }
     write_job(project, job)?;
     // The extension is installed only for the second pass. Engine 4.7.2 crashes
@@ -240,6 +256,7 @@ pub fn measure_batch_with_deadlines(
 ) -> Result<Vec<MeasureReport>, ExportError> {
     write_measure_batch(project, batch)?;
     remove_measure_report(project)?;
+    seed_import_settings(project, batch)?;
     remove_extension(project)?;
     run_import(tools, project, import_deadline)?;
     install_extension(project, &tools.library)?;
@@ -248,6 +265,57 @@ pub fn measure_batch_with_deadlines(
     let report = read_measure_batch_report(project)?;
     verify_measure_batch(batch, &report)?;
     Ok(report.reports)
+}
+
+/// Seeds the import settings the barrier's trials asked for.
+///
+/// A trial that has to be imported differently from the delivery names its
+/// settings on its target, and the seed is written before the import pass so the
+/// engine itself imports the asset that way. The import pass then rewrites the
+/// sidecar from the source and the settings it was given, so a sidecar read back
+/// afterwards is the engine's own output rather than anything rendered here.
+fn seed_import_settings(project: &Path, batch: &MeasureBatch) -> Result<(), ExportError> {
+    for job in &batch.jobs {
+        for target in &job.targets {
+            if let Some(settings) = target.import {
+                seed_import(project, &target.path, settings)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Seeds one asset's import settings before an import pass.
+///
+/// The seed is a single `[params]` entry, not a rendered sidecar: the engine
+/// fills in every other setting from its own defaults and rewrites the file it
+/// reads, which is what makes the delivered sidecar the engine's own output.
+fn seed_import(
+    project: &Path,
+    resource_path: &str,
+    settings: ImportSettings,
+) -> Result<(), ExportError> {
+    let destination = asset_destination(project, resource_path)?;
+    let sidecar = import_path(&destination);
+    let text = format!("[params]\n\ncompress/mode={}\n", settings.compress_mode);
+    write_staged(&sidecar, text.as_bytes())
+}
+
+/// Returns the `.import` sidecar path of one materialized asset.
+fn import_path(destination: &Path) -> PathBuf {
+    let mut sidecar = destination.as_os_str().to_os_string();
+    sidecar.push(".import");
+    PathBuf::from(sidecar)
+}
+
+/// Reads the import sidecar the engine wrote for one materialized asset.
+///
+/// The sidecar of an accepted texture is published beside it, so the delivery
+/// reads exactly the file the engine imported the texture with — never a file
+/// this build authored.
+pub fn read_import(project: &Path, resource_path: &str) -> Result<Vec<u8>, ExportError> {
+    let destination = asset_destination(project, resource_path)?;
+    read_staged(&import_path(&destination))
 }
 
 /// Removes the extension a previous barrier installed.

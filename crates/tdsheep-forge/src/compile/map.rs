@@ -248,6 +248,13 @@ pub struct MapAsset {
     /// runtime multiplies its own channel by it. An asset that is not a coverage
     /// plane carries none, and draws its own color.
     pub coverage_color: Option<[f64; 4]>,
+    /// The imported-texture compression the compression pass accepted.
+    ///
+    /// Its presence is what makes the delivery publish the engine's own import
+    /// sidecar beside the texture, so a downstream project imports it compressed
+    /// instead of losslessly. Absent for a texture no trial accepted, which is
+    /// imported the way the engine imports it by default.
+    pub compression: Option<crate::optimize::measure::ImportSettings>,
 }
 
 /// One ordered drawing part of a planned node.
@@ -1558,6 +1565,7 @@ impl<'a> Compiler<'a> {
             format,
             effect_kind,
             coverage_color: None,
+            compression: None,
         });
         index
     }

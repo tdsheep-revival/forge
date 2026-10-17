@@ -88,6 +88,21 @@
 //!   into the texture they replace. A tile keeps [`TILE_PADDING`] texels of its
 //!   neighbors as a guard border, and the scene draws only the cell inside it,
 //!   so a magnified edge samples the neighbors it had instead of a seam.
+//! - `04-gpu-compression` imports an eligible texture as VRAM-compressed block
+//!   data instead of losslessly. The recorded rule offers the trial to a texture
+//!   the `bg` or `mg` layer draws, that no timeline and no filter reaches, that
+//!   is at least [`MINIMUM_COMPRESSION_AREA`] texels, and that the delivery
+//!   already publishes — a stored raster or the raster the engine makes of a
+//!   scalable symbol. The candidate is staged with an import sidecar
+//!   that asks for [`COMPRESSION_MODE`], so the engine imports it compressed, and
+//!   the decoded result is measured against the texture the delivery publishes.
+//!   The recorded gates decide: the comparison has to pass with the
+//!   compression-only coverage limit, the imported artifact may not grow past
+//!   [`MAXIMUM_PACKAGE_GROWTH`], the GPU footprint has to fall below
+//!   [`MAXIMUM_GPU_SHARE`], and the delivered texture's own bytes may not grow.
+//!   An accepted setting is delivered as the engine's own `.import` sidecar
+//!   beside the texture, so a downstream project imports it compressed; a
+//!   rejected trial leaves the delivery exactly as it was.
 //!
 //! # Measurement
 //!
@@ -108,6 +123,7 @@
 //! [`pipeline::OptimizeReport`] records both outcomes with the measurements that
 //! decided them.
 
+pub mod compression;
 pub mod coverage;
 pub mod crop;
 pub mod format;
@@ -197,8 +213,10 @@ pub const REFINEMENT_CHAIN: [&str; 6] = [
 /// Revision 4 adds `06-coverage` and the refinement pass `03-tiles`, which change
 /// what a delivered asset *is* — one color and a coverage plane, or a set of tile
 /// regions and solid rectangles — so a record made before them describes artwork
-/// that no longer exists.
-pub const OPTIMIZATION_VERSION: u32 = 4;
+/// that no longer exists. Revision 5 adds the refinement pass
+/// `04-gpu-compression`, which changes how a delivered texture is *imported* and
+/// publishes the engine's own import settings beside it.
+pub const OPTIMIZATION_VERSION: u32 = 5;
 
 /// The density factors a reduction may choose from, smallest first.
 pub const DENSITY_FACTORS: [f64; 5] = [0.125, 0.25, 0.5, 0.75, 1.0];
@@ -261,6 +279,42 @@ pub const TILE_LIMIT: i64 = 16;
 /// many. It is part of the conversion options, so the two profiles never reuse
 /// each other's records.
 pub const TILE_LIMIT_SIZE: i64 = 64;
+
+/// The engine's `compress/mode` the compression trials import with.
+///
+/// Mode `2` is the engine's VRAM-compressed form: the importer stores the
+/// texture in the block format the renderer samples directly, which is what
+/// makes the delivered texture smaller in memory. A trial that is not accepted
+/// leaves the texture at the import the delivery already gave it.
+pub const COMPRESSION_MODE: u8 = 2;
+
+/// The area below which a texture is too small for a compression trial.
+///
+/// The recorded rule skips a texture smaller than this before it tries the
+/// compressed import. A block format codes a fixed number of texels per block, so
+/// a texture smaller than the threshold holds too few blocks for its compressed
+/// form to be worth a second import, and the recorded gate on the GPU footprint
+/// would rarely be met by it anyway.
+pub const MINIMUM_COMPRESSION_AREA: u64 = 262_144;
+
+/// The share of its own size a trial's imported artifact may grow to.
+///
+/// A compressed import stores block data, which for a texture whose lossless form
+/// is already tiny can be larger than the lossless file: the recorded rule
+/// accepts that growth, because what a delivery ships is the source texture and
+/// the memory is what the trial saves — but only up to this share. Above it the
+/// imported artifact grew enough that the delivery would be paying for the same
+/// artwork twice.
+pub const MAXIMUM_PACKAGE_GROWTH: f64 = 1.10;
+
+/// The share of the previous GPU footprint a trial has to fall below.
+///
+/// The whole point of the pass is that the delivered texture costs less memory,
+/// and the recorded rule only accepts a trial that really does: the compressed
+/// import has to fall below this share of what the lossless import occupied for
+/// the same texture. A block format that failed to shrink the texture — one the
+/// engine fell back from, or a size the format cannot beat — is refused.
+pub const MAXIMUM_GPU_SHARE: f64 = 0.90;
 
 /// The layers the size and refinement passes reduce.
 ///
@@ -464,6 +518,13 @@ impl OptimizeOptions {
     pub fn options_json(&self) -> Value {
         json!({
             "chain": PASS_CHAIN,
+            "compression": {
+                "layers": REDUCED_LAYERS,
+                "maximum_gpu_share": MAXIMUM_GPU_SHARE,
+                "maximum_package_growth": MAXIMUM_PACKAGE_GROWTH,
+                "minimum_area": MINIMUM_COMPRESSION_AREA,
+                "mode": COMPRESSION_MODE,
+            },
             "coverage": {
                 "color_tolerance": COVERAGE_COLOR_TOLERANCE,
                 "layers": REDUCED_LAYERS,
