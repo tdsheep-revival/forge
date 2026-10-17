@@ -15,7 +15,6 @@ use super::names::{
     ANIMATION_ARCHIVE_NAME, CATALOG_ARCHIVE_NAME, CATALOG_MEMBER_NAME, CATALOG_SCHEMA_VERSION,
 };
 use super::{DeliveryError, namespace_path, zip_bytes};
-use crate::compile::Diagnostics;
 use crate::manifest::ResourceEntry;
 use crate::wire;
 
@@ -26,8 +25,8 @@ pub struct CatalogRow {
     pub entry: ResourceEntry,
     /// Whether the conversion failed, so its previous entry keeps standing.
     pub failed: bool,
-    /// The diagnostics of a converted resource.
-    pub diagnostics: Option<Diagnostics>,
+    /// The diagnostics of a converted resource, as the recipe recorded them.
+    pub diagnostics: Option<Value>,
 }
 
 /// Renders the delivered catalog, merging the previously delivered one.
@@ -88,7 +87,7 @@ pub fn render(
             ),
         );
         if let Some(diagnostics) = &row.diagnostics
-            && let Value::Object(values) = wire::to_value(diagnostics)?
+            && let Value::Object(values) = wire::sorted(diagnostics.clone())
         {
             for (name, value) in values {
                 if name != "catalog_keys" {

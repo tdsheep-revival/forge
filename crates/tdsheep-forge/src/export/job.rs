@@ -1,0 +1,265 @@
+//! The job a Godot scene export runs from.
+//!
+//! The job is the complete description of one scene, and it is the only thing
+//! that crosses into the engine process: a flat list of nodes addressed by
+//! index, the assets they draw, and the paths the scene is saved to. No plan
+//! type, no source document and no repository path travels with it, so the
+//! engine side never has to know what produced the job.
+//!
+//! Node and asset names are the delivered ones. A node's `properties` map holds
+//! the engine properties the scene sets explicitly; a key beginning with
+//! `metadata/` names a node meta instead of a property, which is how the
+//! delivered runtime reads back what the compiler recorded.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
+
+use crate::compile::map::MapDiagnostics;
+
+/// Contract revision of the job and report wire form.
+///
+/// The engine side rejects a job it was not built for, so a stale extension
+/// library fails with a message that names the build recipe instead of
+/// reading the job wrongly.
+pub const CONTRACT_VERSION: u32 = 1;
+
+/// Everything one scene export needs.
+///
+/// `project_dir` is the throwaway Godot project the job runs in. The scene,
+/// the assets and the readable scene all live under the delivered namespace
+/// inside it, so the produced bytes are publishable as they are.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportJob {
+    /// Contract revision the job was written with.
+    pub contract: u32,
+    /// Godot resource namespace the delivery is rooted at.
+    pub namespace: String,
+    /// The project directory the engine runs in.
+    pub project_dir: PathBuf,
+    /// Compressed scene the engine saves, as a `res://` path.
+    pub scene_path: String,
+    /// Readable scene the engine also saves, as a `res://` path.
+    pub readable_scene_path: Option<String>,
+    /// The delivered runtime scene script, as a `res://` path.
+    pub runtime_script: String,
+    /// Every node of the scene, parents before children.
+    pub nodes: Vec<NodeSpec>,
+    /// Every texture the nodes reference.
+    pub assets: Vec<AssetSpec>,
+    /// What the compiler measured, echoed into the report.
+    pub diagnostics: MapDiagnostics,
+}
+
+/// One node of the scene.
+///
+/// `parent` is an index into [`ExportJob::nodes`] and is always smaller than
+/// the node's own index, so a builder can create the scene in order; `None`
+/// means the node is the scene root.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
+pub enum NodeSpec {
+    /// A plain `Node2D`.
+    #[serde(rename = "node2d")]
+    Node2D {
+        /// Node name, unique among its siblings.
+        name: String,
+        /// Parent index, or `None` for the scene root.
+        parent: Option<usize>,
+        /// Local transform.
+        transform: Transform,
+        /// Rendering order relative to the node's siblings.
+        z: i32,
+        /// Script resource attached to the node.
+        script: Option<String>,
+        /// Engine properties and metadata the node carries.
+        properties: IndexMap<String, Scalar>,
+    },
+    /// A `Sprite2D` drawing one asset.
+    #[serde(rename = "sprite2d")]
+    Sprite2D {
+        /// Node name, unique among its siblings.
+        name: String,
+        /// Parent index.
+        parent: usize,
+        /// Texture resource the sprite draws.
+        texture: String,
+        /// Local transform: the asset's placement and its raster scale.
+        transform: Transform,
+        /// The authored Flash color transform, kept for the runtime shader.
+        color: Color,
+        /// A material the node carries, when the compiler asked for one.
+        material: Option<MaterialSpec>,
+        /// Engine properties and metadata the node carries.
+        properties: IndexMap<String, Scalar>,
+    },
+    /// A `CanvasGroup`, which composites its subtree as one layer.
+    CanvasGroup {
+        /// Node name, unique among its siblings.
+        name: String,
+        /// Parent index.
+        parent: usize,
+        /// Local transform.
+        transform: Transform,
+        /// Engine properties and metadata the node carries.
+        properties: IndexMap<String, Scalar>,
+    },
+}
+
+impl NodeSpec {
+    /// Returns the node's name.
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Node2D { name, .. }
+            | Self::Sprite2D { name, .. }
+            | Self::CanvasGroup { name, .. } => name,
+        }
+    }
+
+    /// Returns the node's parent index, absent for the scene root.
+    pub fn parent(&self) -> Option<usize> {
+        match self {
+            Self::Node2D { parent, .. } => *parent,
+            Self::Sprite2D { parent, .. } | Self::CanvasGroup { parent, .. } => Some(*parent),
+        }
+    }
+
+    /// Returns the node's local transform.
+    pub fn transform(&self) -> Transform {
+        match self {
+            Self::Node2D { transform, .. }
+            | Self::Sprite2D { transform, .. }
+            | Self::CanvasGroup { transform, .. } => *transform,
+        }
+    }
+
+    /// Returns the engine properties and metadata the node carries.
+    pub fn properties(&self) -> &IndexMap<String, Scalar> {
+        match self {
+            Self::Node2D { properties, .. }
+            | Self::Sprite2D { properties, .. }
+            | Self::CanvasGroup { properties, .. } => properties,
+        }
+    }
+}
+
+/// One texture a scene draws.
+///
+/// `svg` always holds the generated markup. A `Png` asset is the same markup
+/// rasterised at `raster_scale` by the rasteriser the host resolved, because
+/// the engine's own SVG importer does not implement filters, clip paths or
+/// blend modes.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssetSpec {
+    /// Content-addressed identity of the asset.
+    pub key: String,
+    /// Where the host materializes the asset, as a `res://` path.
+    pub path: String,
+    /// The form the asset is materialized in.
+    pub format: AssetFormat,
+    /// The scalable markup the asset holds.
+    pub svg: String,
+    /// Bounds of the drawn artwork, as `[min_x, min_y, width, height]`.
+    pub bounds: [f64; 4],
+    /// The scale the texture is drawn at.
+    pub raster_scale: f64,
+}
+
+/// The form one asset is materialized in.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AssetFormat {
+    /// Scalable markup, imported by the engine itself.
+    Svg,
+    /// Rasterised markup, imported as a ready bitmap.
+    Png,
+}
+
+impl AssetFormat {
+    /// Returns the asset's file extension.
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Svg => "svg",
+            Self::Png => "png",
+        }
+    }
+}
+
+/// A material a node carries.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialSpec {
+    /// Shader resource the material instantiates.
+    pub shader: String,
+    /// Shader parameters the material sets.
+    pub uniforms: IndexMap<String, Scalar>,
+}
+
+/// An affine transform as `[a, b, c, d, tx, ty]`.
+///
+/// The coefficients are the source's own order, so `b` is the x-axis y
+/// component and `c` is the y-axis x component.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Transform(pub [f64; 6]);
+
+impl Transform {
+    /// A transform that leaves everything where it is.
+    pub const IDENTITY: Self = Self([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+
+    /// Returns the identity transform.
+    pub fn identity() -> Self {
+        Self::IDENTITY
+    }
+}
+
+/// An authored Flash color transform.
+///
+/// The first four numbers are RGBA multipliers and the last four are RGBA
+/// additions normalized to `-1..=1`, which is what the delivered runtime
+/// shaders take.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Color(pub [f64; 8]);
+
+impl Color {
+    /// A color transform that changes nothing.
+    pub const IDENTITY: Self = Self([1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
+
+    /// Returns the identity color transform.
+    pub fn identity() -> Self {
+        Self::IDENTITY
+    }
+}
+
+/// One typed value a node property or meta carries.
+///
+/// The variant is the value's engine type, so a rectangle is never confused
+/// with four numbers and an integer list is never widened into floats.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(
+    deny_unknown_fields,
+    tag = "kind",
+    content = "value",
+    rename_all = "snake_case"
+)]
+pub enum Scalar {
+    /// A boolean.
+    Bool(bool),
+    /// A signed integer.
+    Integer(i64),
+    /// A real number.
+    Number(f64),
+    /// A string.
+    Text(String),
+    /// A list of signed integers.
+    IntegerList(Vec<i64>),
+    /// A list of real numbers.
+    NumberList(Vec<f64>),
+    /// A `Rect2`, as `[x, y, width, height]`.
+    Rect([f64; 4]),
+    /// A dictionary of values, ordered by key.
+    Map(BTreeMap<String, Scalar>),
+}

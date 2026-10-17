@@ -26,10 +26,10 @@ use super::fingerprint::{self, ArtworkInput};
 use super::provenance::{self, CATALOG, ConversionRecord, Options, RUNTIME};
 use super::staging::{self, install_bytes};
 use super::{BuildError, BuildReport, Outcome, Status, publish};
-use crate::compile::{self, Diagnostics};
-use crate::delivery::catalog::{self, CatalogRow};
-use crate::delivery::{self, ROOT_NAMESPACE, runtime};
+use crate::delivery::catalog::CatalogRow;
+use crate::delivery::{ROOT_NAMESPACE, runtime};
 use crate::manifest::{self, ResourceEntry};
+use crate::recipes::{self, RecipePlan, Tools};
 use crate::wire;
 
 /// Schema of the ownership ledger.
@@ -115,6 +115,12 @@ pub fn run(paths: &BuildPaths, options: &BuildOptions) -> Result<BuildReport, Bu
             )));
         }
     }
+    // Every recipe resolves its external tools before anything is converted, so
+    // a build that cannot run one of them fails without touching the delivery.
+    let tools: Vec<Tools> = recipes
+        .iter()
+        .map(|recipe| recipes::plan(*recipe).preflight())
+        .collect::<Result<_, _>>()?;
 
     let delivery_root = paths.delivery_root();
     let runtime_files: BTreeSet<String> = runtime::RUNTIME_FILES
@@ -126,21 +132,27 @@ pub fn run(paths: &BuildPaths, options: &BuildOptions) -> Result<BuildReport, Bu
         options,
         namespace: ROOT_NAMESPACE,
         compiler_identity: fingerprint::COMPILER_IDENTITY,
-        runtime_fingerprint: runtime_fingerprint()?,
+        runtime_fingerprint: recipes::runtime_fingerprint()?,
         toolchain: fingerprint::probe_toolchain(),
     };
     prepare(&context, &delivery_root)?;
 
     let previous = OwnershipLedger::load(&paths.intermediate);
+    // Ownership is seeded from the previous ledger and only the recipes this
+    // build ran replace their own share of it: a `build maps` never prunes what
+    // a `build monsters` delivered, exactly as the recorded reference keeps
+    // every recipe it did not run.
     let mut ledger = OwnershipLedger {
         runtime: runtime_files,
+        recipes: previous.recipes.clone(),
         ..OwnershipLedger::default()
     };
     let mut report = BuildReport::default();
-    for recipe in recipes {
+    for (recipe, tools) in recipes.iter().zip(tools.iter()) {
         run_recipe(
             &context,
-            recipe,
+            recipes::plan(*recipe),
+            tools,
             &manifest,
             &previous,
             &mut ledger,
@@ -171,14 +183,6 @@ pub fn run(paths: &BuildPaths, options: &BuildOptions) -> Result<BuildReport, Bu
 }
 
 /// Fingerprints the runtime layer this build delivers.
-fn runtime_fingerprint() -> Result<String, BuildError> {
-    let hashes: BTreeMap<String, String> = runtime::RUNTIME_FILES
-        .iter()
-        .map(|(relative, bytes)| ((*relative).to_string(), fingerprint::sha256_bytes(bytes)))
-        .collect();
-    Ok(fingerprint::fingerprint(&hashes)?)
-}
-
 /// Creates the build's directories, installs the runtime layer and records it.
 fn prepare(context: &BuildContext<'_>, delivery_root: &Path) -> Result<(), BuildError> {
     for directory in [
@@ -221,16 +225,15 @@ fn prepare(context: &BuildContext<'_>, delivery_root: &Path) -> Result<(), Build
 /// Converts or reuses every selected resource of one recipe.
 fn run_recipe(
     context: &BuildContext<'_>,
-    recipe: Recipe,
+    plan: &'static dyn RecipePlan,
+    tools: &Tools,
     manifest: &Value,
     previous: &OwnershipLedger,
     ledger: &mut OwnershipLedger,
     report: &mut BuildReport,
 ) -> Result<(), BuildError> {
-    let name = recipe.name().to_string();
-    let entries = match recipe {
-        Recipe::Monsters => manifest::monster_entries(manifest)?,
-    };
+    let name = plan.name().to_string();
+    let entries = plan.entries(manifest)?;
     let (selected, unknown) = manifest::select_entries(&entries, &context.options.only);
     if !unknown.is_empty() {
         let mut unknown = unknown;
@@ -245,7 +248,7 @@ fn run_recipe(
     let mut produced: BTreeSet<String> = BTreeSet::new();
     let mut rows: Vec<CatalogRow> = Vec::with_capacity(selected.len());
     for entry in &selected {
-        let conversion = convert_resource(context, recipe, entry);
+        let conversion = convert_resource(context, plan, tools, entry);
         if conversion.outcome.status != Status::Error {
             produced.extend(conversion.outcome.files.iter().cloned());
         }
@@ -272,8 +275,8 @@ fn run_recipe(
             produced.insert(relative.clone());
         }
     }
-    publish_catalog(context, recipe, &rows, &failed)?;
-    produced.insert(recipe.catalog_path().to_string());
+    publish_catalog(context, plan, &rows, &failed)?;
+    produced.insert(plan.catalog_path().to_string());
 
     let owned = if context.options.only.is_empty() {
         produced
@@ -292,23 +295,23 @@ fn run_recipe(
 /// only the entries of the resources whose delivered files stay in place.
 fn publish_catalog(
     context: &BuildContext<'_>,
-    recipe: Recipe,
+    plan: &'static dyn RecipePlan,
     rows: &[CatalogRow],
     failed: &BTreeSet<String>,
 ) -> Result<(), BuildError> {
-    let path = context.paths.delivery_root().join(recipe.catalog_path());
+    let path = context.paths.delivery_root().join(plan.catalog_path());
     let previous = fs::read(&path).ok();
     let keep = if context.options.only.is_empty() {
         Some(failed)
     } else {
         None
     };
-    let bytes = catalog::render(context.namespace, rows, previous.as_deref(), keep)?;
+    let bytes = plan.catalog(context, rows, previous.as_deref(), keep)?;
     install_bytes(&path, &bytes).map_err(|error| io_error(&path, error))?;
 
-    let options = recipe_options(context);
+    let options = plan.options(context);
     let files = BTreeMap::from([(
-        recipe.catalog_path().to_string(),
+        plan.catalog_path().to_string(),
         fingerprint::sha256_file(&path).map_err(|error| io_error(&path, error))?,
     )]);
     let artwork = fingerprint::artwork_fingerprint(&ArtworkInput {
@@ -319,7 +322,7 @@ fn publish_catalog(
         runtime_fingerprint: &context.runtime_fingerprint,
     })?;
     let record = ConversionRecord {
-        recipe: recipe.name().to_string(),
+        recipe: plan.name().to_string(),
         resource: CATALOG.to_string(),
         artwork_fingerprint: artwork.clone(),
         catalog_fingerprint: fingerprint::fingerprint(&files)?,
@@ -328,13 +331,13 @@ fn publish_catalog(
         options: Some(options),
         files,
         diagnostics: wire::to_value(&CatalogPath {
-            catalog: recipe.catalog_path(),
+            catalog: plan.catalog_path(),
         })?,
         toolchain: context.toolchain.clone(),
         ..ConversionRecord::default()
     };
     provenance::write_record(
-        &provenance::record_path(&context.paths.records_dir(), recipe.name(), CATALOG),
+        &provenance::record_path(&context.paths.records_dir(), plan.name(), CATALOG),
         &record,
     )?;
     Ok(())
@@ -344,24 +347,25 @@ fn publish_catalog(
 struct Conversion {
     /// The recorded result.
     outcome: Outcome,
-    /// The conversion diagnostics of a resource that converted or was reused.
-    diagnostics: Option<Diagnostics>,
+    /// The diagnostics of a resource that converted or was reused.
+    diagnostics: Option<Value>,
 }
 
 /// Converts, reuses or fails one resource, recording the outcome either way.
 fn convert_resource(
     context: &BuildContext<'_>,
-    recipe: Recipe,
+    plan: &'static dyn RecipePlan,
+    tools: &Tools,
     entry: &ResourceEntry,
 ) -> Conversion {
-    let name = recipe.name();
+    let name = plan.name();
     let resource = entry.resource_id.clone();
     if !context.options.force
-        && let Some((record, diagnostics)) = reusable_record(context, recipe, entry)
+        && let Some((record, diagnostics)) = reusable_record(context, plan, entry)
     {
         // A resource that is reused is not failing, whatever an earlier run left
         // behind in the failure directory.
-        clear_failure(context.paths, recipe, &resource);
+        clear_failure(context.paths, name, &resource);
         println!("REUSED  {name}/{resource}");
         return Conversion {
             outcome: Outcome {
@@ -375,9 +379,9 @@ fn convert_resource(
         };
     }
 
-    match attempt(context, recipe, entry) {
+    match attempt(context, plan, tools, entry) {
         Ok((files, diagnostics)) => {
-            clear_failure(context.paths, recipe, &resource);
+            clear_failure(context.paths, name, &resource);
             println!("OK      {name}/{resource}: {} file(s)", files.len());
             Conversion {
                 outcome: Outcome {
@@ -391,7 +395,7 @@ fn convert_resource(
             }
         }
         Err(message) => {
-            record_failure(context.paths, recipe, &resource, &message);
+            record_failure(context.paths, name, &resource, &message);
             eprintln!("FAILED  {name}/{resource}: {message}");
             Conversion {
                 outcome: Outcome {
@@ -413,21 +417,21 @@ fn convert_resource(
 /// reuses a bundle whose inputs, toolchain or delivered bytes have moved on.
 fn reusable_record(
     context: &BuildContext<'_>,
-    recipe: Recipe,
+    plan: &'static dyn RecipePlan,
     entry: &ResourceEntry,
-) -> Option<(ConversionRecord, Diagnostics)> {
+) -> Option<(ConversionRecord, Value)> {
     let source = context.paths.source_path(&entry.resource_id);
     if !source.is_file() {
         return None;
     }
     let path = provenance::record_path(
         &context.paths.records_dir(),
-        recipe.name(),
+        plan.name(),
         &entry.resource_id,
     );
     let record = provenance::load_record(&path)?;
     let consumed = BTreeMap::from([("swf".to_string(), fingerprint::sha256_file(&source).ok()?)]);
-    let fingerprints = resource_fingerprints(context, entry, &consumed).ok()?;
+    let fingerprints = resource_fingerprints(context, plan, entry, &consumed).ok()?;
     if record.artwork_fingerprint != fingerprints.artwork
         || record.build_fingerprint != fingerprints.build
     {
@@ -436,8 +440,7 @@ fn reusable_record(
     if !provenance::record_is_current(&record, &context.paths.delivery_root()) {
         return None;
     }
-    let diagnostics = serde_json::from_value(record.diagnostics.clone()).ok()?;
-    Some((record, diagnostics))
+    Some((record.clone(), record.diagnostics))
 }
 
 /// Converts one resource and publishes everything it delivers.
@@ -446,9 +449,10 @@ fn reusable_record(
 /// previous files and the previous record untouched.
 fn attempt(
     context: &BuildContext<'_>,
-    recipe: Recipe,
+    plan: &'static dyn RecipePlan,
+    tools: &Tools,
     entry: &ResourceEntry,
-) -> Result<(BTreeMap<String, String>, Diagnostics), String> {
+) -> Result<(BTreeMap<String, String>, Value), String> {
     let paths = context.paths;
     let source = paths.source_path(&entry.resource_id);
     if !source.is_file() {
@@ -459,34 +463,25 @@ fn attempt(
     }
     let bytes = fs::read(&source).map_err(|error| error.to_string())?;
     let consumed = BTreeMap::from([("swf".to_string(), fingerprint::sha256_bytes(&bytes))]);
-    let fingerprints =
-        resource_fingerprints(context, entry, &consumed).map_err(|error| error.to_string())?;
-
-    let file = source
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let overrides = context.options.overrides(&entry.resource_id);
-    let mut plan = compile::monster::compile_resource(entry, &file, &bytes, &overrides)
-        .map_err(|error| error.to_string())?;
-    let artifacts = delivery::build_resource(&mut plan, context.options.debug_json)
+    let fingerprints = resource_fingerprints(context, plan, entry, &consumed)
         .map_err(|error| error.to_string())?;
 
+    let converted = plan.convert(context, tools, entry)?;
     let delivery_root = paths.delivery_root();
     let delivered = publish::publish_delivery(
         &delivery_root,
         &paths.staging_root(),
-        recipe.name(),
+        plan.name(),
         &entry.resource_id,
-        std::slice::from_ref(&artifacts.animation),
+        &converted.files,
     )
     .map_err(|error| error.to_string())?;
     publish::publish_intermediate(
         &paths.intermediate,
         &paths.staging_root(),
-        recipe.name(),
+        plan.name(),
         &entry.resource_id,
-        &artifacts.intermediates,
+        &converted.intermediates,
     )
     .map_err(|error| error.to_string())?;
 
@@ -497,7 +492,7 @@ fn attempt(
         files.insert(relative, digest);
     }
     let record = ConversionRecord {
-        recipe: recipe.name().to_string(),
+        recipe: plan.name().to_string(),
         resource: entry.resource_id.clone(),
         artwork_fingerprint: fingerprints.artwork,
         catalog_fingerprint: fingerprints.catalog,
@@ -506,16 +501,16 @@ fn attempt(
         options: Some(fingerprints.options),
         consumed,
         files: files.clone(),
-        diagnostics: wire::to_value(&plan.diagnostics).map_err(|error| error.to_string())?,
+        diagnostics: converted.diagnostics.clone(),
         toolchain: context.toolchain.clone(),
         ..ConversionRecord::default()
     };
     provenance::write_record(
-        &provenance::record_path(&paths.records_dir(), recipe.name(), &entry.resource_id),
+        &provenance::record_path(&paths.records_dir(), plan.name(), &entry.resource_id),
         &record,
     )
     .map_err(|error| error.to_string())?;
-    Ok((files, plan.diagnostics.clone()))
+    Ok((files, converted.diagnostics))
 }
 
 /// Everything a conversion's fingerprints are computed from.
@@ -536,15 +531,13 @@ struct Fingerprints {
 /// catalog without recompiling the artwork.
 fn resource_fingerprints(
     context: &BuildContext<'_>,
+    plan: &'static dyn RecipePlan,
     entry: &ResourceEntry,
     consumed: &BTreeMap<String, String>,
 ) -> Result<Fingerprints, serde_json::Error> {
-    let options = Options {
-        profile: context.options.profile.name().to_string(),
-        sprite_frame_rates: compile::override_names(&context.options.overrides(&entry.resource_id)),
-    };
-    // A monster recipe stages nothing for the whole corpus: every atlas page it
-    // produces travels inside that resource's own archive.
+    let options = plan.resource_options(context, entry);
+    // No recipe stages anything for the whole corpus in this build: every file
+    // a conversion produces belongs to the resource that produced it.
     let corpus_stage = BTreeMap::new();
     let artwork = fingerprint::artwork_fingerprint(&ArtworkInput {
         consumed,
@@ -561,24 +554,16 @@ fn resource_fingerprints(
     })
 }
 
-/// The options a recipe converts with, apart from a resource's own overrides.
-fn recipe_options(context: &BuildContext<'_>) -> Options {
-    Options {
-        profile: context.options.profile.name().to_string(),
-        sprite_frame_rates: BTreeMap::new(),
-    }
-}
-
 /// Records one resource's failure, leaving its previous delivery in place.
-fn record_failure(paths: &BuildPaths, recipe: Recipe, resource: &str, message: &str) {
+fn record_failure(paths: &BuildPaths, recipe: &str, resource: &str, message: &str) {
     let payload = serde_json::json!({
-        "recipe": recipe.name(),
+        "recipe": recipe,
         "resource": resource,
         "error": message,
     });
     let path = paths
         .failures_dir()
-        .join(recipe.name())
+        .join(recipe)
         .join(format!("{resource}.json"));
     match wire::stable_json(&payload) {
         Ok(bytes) => {
@@ -591,10 +576,10 @@ fn record_failure(paths: &BuildPaths, recipe: Recipe, resource: &str, message: &
 }
 
 /// Drops the failure record a resource no longer deserves.
-fn clear_failure(paths: &BuildPaths, recipe: Recipe, resource: &str) {
+fn clear_failure(paths: &BuildPaths, recipe: &str, resource: &str) {
     let path = paths
         .failures_dir()
-        .join(recipe.name())
+        .join(recipe)
         .join(format!("{resource}.json"));
     let _ = fs::remove_file(path);
 }

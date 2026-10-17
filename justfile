@@ -27,6 +27,18 @@ build:
 build-monsters:
     cargo run --release --locked -p tdsheep-forge -- build monsters
 
+# The map recipe needs the built GDExtension: Godot is the only writer of a
+# delivered scene. A missing or stale library fails the build's preflight with
+# this command in the message.
+build-godot:
+    cargo build --release --locked -p forge-godot
+
+build-maps: build-godot
+    cargo run --release --locked -p tdsheep-forge -- build maps
+
+build-all: build-godot
+    cargo run --release --locked -p tdsheep-forge -- build all
+
 # Verify the delivered tree against its records, re-lock the tracked playground
 # lock and mirror the delivery into the playground.
 sync:

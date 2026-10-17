@@ -1,0 +1,23 @@
+; The map scene builder extension. The host copies this file into the root of
+; the staging project together with the built library in `[libraries]`, so the
+; engine finds the class the bootstrap script instantiates.
+;
+; The entry symbol is the one the Rust `#[gdextension]` attribute exports, and
+; the minimum engine version is the one the library is compiled against: a
+; project whose engine is older never loads it, and the bootstrap script then
+; reports the missing class instead of building a scene without a builder.
+
+[configuration]
+
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = "4.7"
+reloadable = true
+
+[libraries]
+
+macos.debug = "res://libforge_godot.dylib"
+macos.release = "res://libforge_godot.dylib"
+linux.debug = "res://libforge_godot.so"
+linux.release = "res://libforge_godot.so"
+windows.debug = "res://forge_godot.dll"
+windows.release = "res://forge_godot.dll"

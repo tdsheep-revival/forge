@@ -66,6 +66,9 @@ impl BuildPaths {
 ///
 /// Monsters deliver the packed form under every profile, so `size` only records
 /// a different conversion option; nothing about the delivered bytes changes.
+/// Maps deliver the same scene structure under both profiles as well: the
+/// profile selects the tile budget and the optimization chain, and this
+/// baseline runs neither.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Profile {
     /// The default profile.
@@ -98,18 +101,21 @@ impl Profile {
 pub enum Recipe {
     /// Monsters: compiled symbol timelines delivered as animation archives.
     Monsters,
+    /// Maps: compiled display lists delivered as Godot scene packages.
+    Maps,
 }
 
 impl Recipe {
     /// Every registered recipe, in declaration order.
     pub fn all() -> &'static [Self] {
-        &[Self::Monsters]
+        &[Self::Monsters, Self::Maps]
     }
 
     /// Returns the recipe a command name selects.
     pub fn parse(text: &str) -> Option<Self> {
         match text {
             "monsters" => Some(Self::Monsters),
+            "maps" => Some(Self::Maps),
             _ => None,
         }
     }
@@ -118,6 +124,7 @@ impl Recipe {
     pub fn name(self) -> &'static str {
         match self {
             Self::Monsters => "monsters",
+            Self::Maps => "maps",
         }
     }
 
@@ -125,6 +132,7 @@ impl Recipe {
     pub fn catalog_path(self) -> &'static str {
         match self {
             Self::Monsters => "monsters/catalog.zip",
+            Self::Maps => "maps/catalog.json",
         }
     }
 
@@ -132,6 +140,7 @@ impl Recipe {
     pub fn profiles(self) -> &'static [Profile] {
         match self {
             Self::Monsters => &[Profile::Rendering, Profile::Size],
+            Self::Maps => &[Profile::Rendering, Profile::Size],
         }
     }
 }

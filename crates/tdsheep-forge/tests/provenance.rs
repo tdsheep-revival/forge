@@ -25,10 +25,7 @@ fn diagnostics() -> Diagnostics {
 
 /// Returns the options a synthetic conversion ran with.
 fn options() -> Options {
-    Options {
-        profile: "rendering".to_string(),
-        sprite_frame_rates: BTreeMap::from([("10".to_string(), 24.0)]),
-    }
+    Options::new("rendering", BTreeMap::from([("10".to_string(), 24.0)]))
 }
 
 /// Returns a record that exercises every field.

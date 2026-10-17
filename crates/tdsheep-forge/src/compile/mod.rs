@@ -1,12 +1,21 @@
-//! One monster resource compiled into a resource-neutral plan.
+//! One resource compiled into a resource-neutral plan.
 //!
 //! A plan is everything the delivery needs and nothing about where it goes:
 //! the deduplicated symbol library, the packed atlas pages, the sampled action
 //! timelines with their placements resolved to that library, and the readable
 //! diagnostics a build records. Nothing here reads a repository path or writes a
 //! file.
+//!
+//! [`monster`] compiles a monster's directional timelines into that shape.
+//! [`map`] compiles a map display list into a scene plan instead, and is served
+//! by [`bounds`], which recognizes the authored clip-bound guides, and [`flat`],
+//! which bakes the placements a runtime cannot play.
 
+pub mod map;
 pub mod monster;
+
+pub(crate) mod bounds;
+pub(crate) mod flat;
 
 use std::collections::BTreeMap;
 

@@ -50,6 +50,9 @@ pub enum BuildError {
     /// A conversion record could not be written.
     #[error("{0}")]
     Record(#[from] provenance::RecordError),
+    /// An external tool a recipe needs could not be resolved or run.
+    #[error("{0}")]
+    Tool(#[from] crate::export::ExportError),
     /// A location the build needs could not be prepared.
     #[error("could not access {path}: {source}")]
     Io {
@@ -66,6 +69,7 @@ impl BuildError {
     pub fn exit_code(&self) -> i32 {
         match self {
             Self::Manifest(_) | Self::Usage(_) => 2,
+            Self::Tool(error) => error.exit_code(),
             Self::Delivery(_) | Self::Fingerprint(_) | Self::Record(_) | Self::Io { .. } => 1,
         }
     }

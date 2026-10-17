@@ -7,6 +7,7 @@
 
 pub mod animation;
 pub mod catalog;
+pub mod map;
 pub mod names;
 pub mod runtime;
 
@@ -38,6 +39,9 @@ pub enum DeliveryError {
     /// A payload could not be serialized.
     #[error("{0}")]
     Json(#[from] serde_json::Error),
+    /// A catalog entry does not describe the recipe that renders it.
+    #[error("{0}")]
+    Catalog(String),
 }
 
 /// One file the converter produced, with the path it is published at.

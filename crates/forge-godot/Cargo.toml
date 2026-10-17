@@ -1,0 +1,23 @@
+[package]
+name = "forge-godot"
+description = "Build-time GDExtension that constructs, packs, saves and inspects one map scene inside a throwaway Godot project"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# The engine loads this crate as a shared library, never a Rust link.
+crate-type = ["cdylib"]
+
+[dependencies]
+godot.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tdsheep-forge = { path = "../tdsheep-forge" }
+
+[lints]
+# The GDExtension glue expands to engine-facing code; it is lint-clean under
+# the workspace table, so this crate keeps the workspace lints.
+workspace = true

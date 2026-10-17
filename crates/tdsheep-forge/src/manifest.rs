@@ -48,14 +48,31 @@ pub struct ResourceEntry {
 
 /// The manifest projection of one resource.
 ///
-/// A fingerprint covers exactly these fields, so the unrelated monster record
-/// (display name, attributes, skills) never invalidates a converted resource.
+/// A fingerprint covers exactly these fields, so an unrelated manifest edit
+/// never invalidates a converted resource: a monster record's display name,
+/// attributes and skills stay out of it, and so does every map field a
+/// conversion does not read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Projection {
-    /// The SWF resource the catalog keys resolve to.
-    pub resource: String,
-    /// Every catalog key that resolves to this resource, sorted.
-    pub keys: Vec<String>,
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Projection {
+    /// One monster resource and the catalog keys that resolve to it.
+    Monster {
+        /// The SWF resource the catalog keys resolve to.
+        resource: String,
+        /// Every catalog key that resolves to this resource, sorted.
+        keys: Vec<String>,
+    },
+    /// One map resource and the catalog facts its entry carries.
+    Map {
+        /// The map id, which is also the export name and the resource name.
+        id: String,
+        /// The map's authored display name.
+        name: String,
+        /// The map's catalog order.
+        index: i64,
+        /// The level a player needs, when the map declares one.
+        need_lev: Option<i64>,
+    },
 }
 
 /// Reads the manifest JSON object, or fails with an actionable error.
@@ -118,7 +135,7 @@ pub fn monster_entries(manifest: &Value) -> Result<Vec<ResourceEntry>, ManifestE
             // `preserve_order` feature, and a delivered catalog must not.
             keys.sort();
             ResourceEntry {
-                projection: Projection {
+                projection: Projection::Monster {
                     resource: resource.clone(),
                     keys: keys.clone(),
                 },
@@ -127,6 +144,69 @@ pub fn monster_entries(manifest: &Value) -> Result<Vec<ResourceEntry>, ManifestE
             }
         })
         .collect())
+}
+
+/// Resolves the map catalog to the resources that back it.
+///
+/// The projection is exactly the map's id, name, index and optional level, and
+/// the entries are ordered by index and then id, so a catalog never depends on
+/// the manifest object's own ordering. A map id becomes a file stem under the
+/// assets directory and the export name inside its source, so it has to be a
+/// bare basename.
+pub fn map_entries(manifest: &Value) -> Result<Vec<ResourceEntry>, ManifestError> {
+    let section = section(manifest, MAP_SECTION)?;
+    let entries = section
+        .as_object()
+        .expect("a manifest section is an object");
+    let mut keys: Vec<&String> = entries.keys().collect();
+    keys.sort();
+    let mut resolved: Vec<ResourceEntry> = Vec::with_capacity(keys.len());
+    for key in keys {
+        if key.is_empty() {
+            return Err(ManifestError::Shape(
+                "every map id must be a non-empty string".to_string(),
+            ));
+        }
+        if !is_bare_basename(key) {
+            return Err(ManifestError::Shape(format!(
+                "map '{key}' has unsafe resource name '{key}'"
+            )));
+        }
+        let entry = &entries[key];
+        let name = entry
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| ManifestError::Shape(format!("map '{key}' is missing its name")))?;
+        let index = entry
+            .get("index")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| ManifestError::Shape(format!("map '{key}' has an invalid index")))?;
+        let need_lev = match entry.get("need_lev") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(value.as_i64().ok_or_else(|| {
+                ManifestError::Shape(format!("map '{key}' has an invalid need_lev"))
+            })?),
+        };
+        resolved.push(ResourceEntry {
+            resource_id: key.clone(),
+            keys: vec![key.clone()],
+            projection: Projection::Map {
+                id: key.clone(),
+                name: name.to_string(),
+                index,
+                need_lev,
+            },
+        });
+    }
+    resolved.sort_by(|left, right| {
+        let key = |entry: &ResourceEntry| match &entry.projection {
+            Projection::Map { index, id, .. } => (*index, id.clone()),
+            Projection::Monster { resource, .. } => (0, resource.clone()),
+        };
+        key(left).cmp(&key(right))
+    });
+    Ok(resolved)
 }
 
 /// Resolves an optional `res` override, rejecting unsafe resource names.

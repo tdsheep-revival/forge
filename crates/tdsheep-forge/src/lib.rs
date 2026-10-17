@@ -30,6 +30,8 @@ pub mod build;
 pub mod cli;
 pub mod compile;
 pub mod delivery;
+pub mod export;
 pub mod manifest;
 pub mod playground;
+pub mod recipes;
 pub(crate) mod wire;

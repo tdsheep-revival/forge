@@ -53,13 +53,38 @@ pub fn runtime_record_path(records: &Path) -> PathBuf {
 ///
 /// Only what a recipe actually converts with enters here, so an unrelated build
 /// option never invalidates artwork. The overrides are keyed by character id, so
-/// the same set of overrides always serializes the same way.
+/// the same set of overrides always serializes the same way, and a recipe that
+/// converts with options of its own records them in `conversion` under their
+/// own names instead of widening this type.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Options {
     /// Name of the conversion profile the build ran under.
     pub profile: String,
     /// Nested-clip frame rates this resource overrides, by character id.
     pub sprite_frame_rates: BTreeMap<String, f64>,
+    /// Options a recipe defines for itself, by name.
+    ///
+    /// An empty map is omitted, so a recipe without options of its own keeps
+    /// recording exactly the two fields it always recorded.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub conversion: BTreeMap<String, Value>,
+}
+
+impl Options {
+    /// Builds options from the profile and a resource's own overrides.
+    pub fn new(profile: &str, sprite_frame_rates: BTreeMap<String, f64>) -> Self {
+        Self {
+            profile: profile.to_string(),
+            sprite_frame_rates,
+            conversion: BTreeMap::new(),
+        }
+    }
+
+    /// Records one recipe-defined option.
+    pub fn with(mut self, name: &str, value: Value) -> Self {
+        self.conversion.insert(name.to_string(), value);
+        self
+    }
 }
 
 /// Durable provenance for one converted resource.

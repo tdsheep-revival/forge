@@ -81,6 +81,28 @@ pipeline, which stays the production path until the cutover commit.
   and leaves the previously delivered bundle and its catalog entry untouched.
   The delivered runtime scripts and shaders are embedded with `include_bytes!`,
   so they are never authored by this crate.
+- A map ships as `maps/<resource-id>/map.scn` plus the vector symbols it draws
+  under `maps/<resource-id>/symbols/`, with `maps/catalog.json` listing every
+  map by id, name, index, scene path and authored clip rectangle. The readable
+  `map.json` and `map.tscn` stay in `intermediate/maps/<resource-id>/`. The
+  recipe walks the map's display list in `compile::map` (layers and Z values,
+  `u<number>` world units with one sorting anchor each, authored animation,
+  baked masks/filters/blends, omitted authored clip-bound guides and omitted
+  text), and Godot is the only writer of the scene.
+- `forge-godot` is the build-time GDExtension that constructs, packs, saves,
+  reloads and inspects a map scene; it is a `cdylib` and never a dependency of a
+  delivery. `just build-godot` builds it, `just build-maps` builds it and then
+  runs `build maps`, and `just build-all` runs every recipe. The build resolves
+  the library from `TDSHEEP_FORGE_GODOT_LIB` or beside the running executable,
+  and a missing library fails preflight with `just build-godot` in the message.
+  The job and report types it shares with this crate (`export::{ExportJob,
+  ExportReport, NodeSpec, AssetSpec, Scalar}`) are the wire contract: a field
+  the engine does not know, or a missing one, is a failure, not a default.
+- This slice is the map baseline, not map parity with the Python pipeline: the
+  delivered scene is the compiled display list with no optimization pass — no
+  shared atlases across maps, no tiles, no crops, no quantisation and no
+  imported texture compression. Those passes arrive one commit at a time, and
+  each of them has to keep the scene loading and every recorded quality gate.
 - The Rust conversion records its provenance under `intermediate/records/`: the
   canonical fingerprints a conversion was made from, the consumed input bytes,
   the delivered files with their hashes and the toolchain it ran with. A later

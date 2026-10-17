@@ -57,8 +57,55 @@ fn the_projection_holds_only_what_a_conversion_depends_on() {
     let projected = entries(&manifest);
     assert_eq!(
         serde_json::to_value(&projected[0].projection).expect("the projection serializes"),
-        json!({"resource": "a", "keys": ["a"]})
+        json!({"kind": "monster", "resource": "a", "keys": ["a"]})
     );
+}
+
+#[test]
+fn the_map_projection_holds_only_what_a_conversion_depends_on() {
+    let manifest = json!({
+        "umaps": {
+            "m9": {"name": "later", "index": 20, "need_lev": 10, "boss": ["x"], "pop_max": 36},
+            "m1": {"name": "first", "index": 10, "pass_by": ["m1"]}
+        }
+    });
+    let projected = manifest::map_entries(&manifest).expect("the maps project");
+    assert_eq!(
+        projected
+            .iter()
+            .map(|entry| entry.resource_id.as_str())
+            .collect::<Vec<_>>(),
+        ["m1", "m9"],
+        "the catalog order is index first and id second"
+    );
+    assert_eq!(keys(&projected[0]), ["m1"]);
+    assert_eq!(
+        serde_json::to_value(&projected[0].projection).expect("the projection serializes"),
+        json!({"kind": "map", "id": "m1", "name": "first", "index": 10, "need_lev": null})
+    );
+    assert_eq!(
+        serde_json::to_value(&projected[1].projection).expect("the projection serializes"),
+        json!({"kind": "map", "id": "m9", "name": "later", "index": 20, "need_lev": 10})
+    );
+}
+
+#[test]
+fn a_map_projection_rejects_what_it_cannot_convert() {
+    let cases = [
+        json!({"umaps": {"m1": {"index": 10}}}),
+        json!({"umaps": {"m1": {"name": "", "index": 10}}}),
+        json!({"umaps": {"m1": {"name": "one"}}}),
+        json!({"umaps": {"m1": {"name": "one", "index": "10"}}}),
+        json!({"umaps": {"m1": {"name": "one", "index": 10, "need_lev": "high"}}}),
+        json!({"umaps": {"../m1": {"name": "one", "index": 10}}}),
+        json!({"wolfs": {}}),
+    ];
+    for manifest in cases {
+        assert!(
+            manifest::map_entries(&manifest).is_err(),
+            "expected a rejection for {manifest}"
+        );
+    }
 }
 
 #[test]

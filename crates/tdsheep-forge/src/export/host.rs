@@ -1,0 +1,489 @@
+//! One throwaway Godot project per scene export.
+//!
+//! The engine never runs in the delivery and never in the checkout: a job is
+//! exported inside its own staging project, which holds the tracked host
+//! project, the delivered runtime layer, the built extension library and the
+//! job's own assets. The project is created from scratch, so nothing a previous
+//! run imported can leak into this one, and the produced scene is read back
+//! from it before the project disappears.
+//!
+//! The engine is invoked twice. `--editor --import --quit` imports every
+//! resource the scene resolves, with a deadline of fifteen minutes; the
+//! bootstrap script then builds, saves, reloads and inspects the scene, with a
+//! deadline of ten minutes. Both runs are supervised: a child that outlives its
+//! deadline is terminated and reaped, its streams are drained continuously so a
+//! chatty engine cannot deadlock on a full pipe, and its output is inspected
+//! for engine errors, because the engine reports script and resource failures
+//! on its streams and still exits zero.
+//!
+//! What the report claims is verified here. Every file it names must exist
+//! inside the project with the digest it recorded, the report must carry the
+//! contract revision this build speaks, and the run must have produced exactly
+//! the nodes the job asked for. A report that does not hold up fails the
+//! export: the delivery publishes nothing this host did not read back.
+
+use std::ffi::OsString;
+use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
+use std::{env, fs, io};
+
+use super::{
+    AssetFormat, AssetSpec, CONTRACT_VERSION, EngineRun, ExportError, ExportJob, ExportReport,
+    ExportedFile, GodotTools, engine_errors, extension_library_name, private_name, read_staged,
+    run_supervised, write_staged,
+};
+use crate::build::fingerprint;
+use crate::delivery::runtime::RUNTIME_FILES;
+use crate::wire;
+
+/// Deadline of the import pass, in seconds.
+pub const IMPORT_DEADLINE_SECONDS: u64 = 900;
+/// Deadline of the scene-building pass, in seconds.
+pub const BUILD_DEADLINE_SECONDS: u64 = 600;
+/// Deadline of one rasteriser run, in seconds.
+pub const RASTER_DEADLINE_SECONDS: u64 = 300;
+/// Name of the job inside the export project.
+pub const JOB_NAME: &str = "forge-job.json";
+/// Name of the report inside the export project.
+pub const REPORT_NAME: &str = "forge-report.json";
+/// Script the engine runs to build the scene.
+pub const BOOTSTRAP_SCRIPT: &str = "res://bootstrap.gd";
+
+/// Name of the tracked host project file inside the export project.
+const PROJECT_FILE: &str = "project.godot";
+/// Name of the tracked extension declaration inside the export project.
+const EXTENSION_FILE: &str = "forge_godot.gdextension";
+/// Name of the bootstrap script inside the export project.
+const BOOTSTRAP_FILE: &str = "bootstrap.gd";
+/// Path of the engine's own list of the GDExtensions a project loads.
+const EXTENSION_LIST: &str = ".godot/extension_list.cfg";
+
+/// The tracked Godot project the engine runs in.
+const HOST_PROJECT: &[u8] = include_bytes!("../../../forge-godot/host/project.godot");
+/// The tracked extension declaration, which names the library the host installs.
+const HOST_EXTENSION: &[u8] = include_bytes!("../../../forge-godot/host/forge_godot.gdextension");
+/// The tracked bootstrap script the second engine pass runs.
+const HOST_BOOTSTRAP: &[u8] = include_bytes!("../../../forge-godot/host/bootstrap.gd");
+
+/// Builds, saves, reloads and inspects one scene inside its own project.
+pub fn export_scene(tools: &GodotTools, job: &ExportJob) -> Result<ExportReport, ExportError> {
+    export_scene_with_deadlines(
+        tools,
+        job,
+        Duration::from_secs(IMPORT_DEADLINE_SECONDS),
+        Duration::from_secs(BUILD_DEADLINE_SECONDS),
+    )
+}
+
+/// Builds one scene with explicit deadlines for the two engine passes.
+///
+/// [`export_scene`] is this function with the deadlines a delivery uses; the
+/// separation lets a caller that supervises its own time budget, and the
+/// integration tests that cannot wait fifteen minutes, exercise the same path.
+pub fn export_scene_with_deadlines(
+    tools: &GodotTools,
+    job: &ExportJob,
+    import_deadline: Duration,
+    build_deadline: Duration,
+) -> Result<ExportReport, ExportError> {
+    let project = job.project_dir.as_path();
+    recreate(project)?;
+    write_host_project(project)?;
+    write_runtime_layer(project, &job.namespace)?;
+    for asset in &job.assets {
+        materialize_asset(tools, project, asset)?;
+    }
+    write_job(project, job)?;
+    // The extension is installed only for the second pass. Engine 4.7.2 crashes
+    // in its editor's first import of a project that loads a GDExtension (a
+    // segmentation fault in the shader translation path, reproduced with this
+    // binding and with a minimal probe extension alike), and the import pass
+    // needs no extension: it only imports the resources the scene resolves. The
+    // scene builder itself is the second pass, which runs without an editor and
+    // loads the extension normally.
+    run_import(tools, project, import_deadline)?;
+    install_extension(project, &tools.library)?;
+    register_extension(project)?;
+    run_build(tools, project, build_deadline)?;
+    let report = read_report(project)?;
+    verify_report(project, job, &report)?;
+    Ok(report)
+}
+
+/// Removes a previous project, then creates an empty one.
+///
+/// A project that survived an earlier run holds an import cache and an editor
+/// history that would otherwise be read as if this run had written them, so it
+/// is never reused.
+fn recreate(project: &Path) -> Result<(), ExportError> {
+    if project.exists() {
+        fs::remove_dir_all(project).map_err(|error| io_error(project, error))?;
+    }
+    fs::create_dir_all(project).map_err(|error| io_error(project, error))
+}
+
+/// Writes the tracked host project into the export project.
+///
+/// The extension declaration is deliberately absent until the scene-building
+/// pass: the import pass loads no extension (see [`export_scene_with_deadlines`]).
+fn write_host_project(project: &Path) -> Result<(), ExportError> {
+    write_staged(&project.join(PROJECT_FILE), HOST_PROJECT)?;
+    write_staged(&project.join(BOOTSTRAP_FILE), HOST_BOOTSTRAP)
+}
+
+/// Installs the extension declaration and the built library.
+fn install_extension(project: &Path, library: &Path) -> Result<(), ExportError> {
+    let bytes = read_staged(library)?;
+    write_staged(&project.join(EXTENSION_FILE), HOST_EXTENSION)?;
+    write_staged(&project.join(extension_library_name()), &bytes)
+}
+
+/// Registers the installed extension with the engine.
+///
+/// The engine discovers GDExtensions through the list its editor writes into
+/// the project's cache, and a run without an editor does not perform that scan
+/// itself: without the list the scene builder is simply not there and the build
+/// pass reports a missing class. Writing the same single line the editor writes
+/// registers exactly the extension this project holds, and nothing else.
+fn register_extension(project: &Path) -> Result<(), ExportError> {
+    let list = project.join(EXTENSION_LIST);
+    let entry = format!("res://{EXTENSION_FILE}\n");
+    write_staged(&list, entry.as_bytes())
+}
+
+/// Writes the delivered runtime layer below the job's namespace.
+fn write_runtime_layer(project: &Path, namespace: &str) -> Result<(), ExportError> {
+    let root = namespace_root(project, namespace)?;
+    for (relative, bytes) in RUNTIME_FILES {
+        let destination = resolve_inside(&root, relative).ok_or_else(|| {
+            ExportError::Report(format!(
+                "the delivered runtime path '{relative}' is not project-relative"
+            ))
+        })?;
+        write_staged(&destination, bytes)?;
+    }
+    Ok(())
+}
+
+/// Materializes one asset inside the export project.
+fn materialize_asset(
+    tools: &GodotTools,
+    project: &Path,
+    asset: &AssetSpec,
+) -> Result<(), ExportError> {
+    let destination = asset_destination(project, &asset.path)?;
+    match asset.format {
+        AssetFormat::Svg => write_staged(&destination, asset.svg.as_bytes()),
+        AssetFormat::Png => {
+            let resvg = tools
+                .resvg
+                .as_deref()
+                .ok_or_else(|| ExportError::ToolMissing {
+                    tool: "resvg".to_string(),
+                    hint: "install resvg and put it on PATH".to_string(),
+                })?;
+            rasterise(resvg, &asset.key, &asset.svg, &destination)
+        }
+    }
+}
+
+/// Returns where one asset is written inside the export project.
+fn asset_destination(project: &Path, resource_path: &str) -> Result<PathBuf, ExportError> {
+    let relative = resource_path
+        .strip_prefix("res://")
+        .ok_or_else(|| ExportError::Asset {
+            key: resource_path.to_string(),
+            detail: format!("asset path '{resource_path}' is not a Godot resource path"),
+        })?;
+    resolve_inside(project, relative).ok_or_else(|| ExportError::Asset {
+        key: resource_path.to_string(),
+        detail: format!("asset path '{resource_path}' is not project-relative"),
+    })
+}
+
+/// Rasterises one asset's markup through a private temporary directory.
+///
+/// The intermediate markup is kept out of the project: it is written below the
+/// system temporary directory and removed again, so the engine never imports it
+/// as a second resource.
+fn rasterise(resvg: &Path, key: &str, svg: &str, destination: &Path) -> Result<(), ExportError> {
+    let directory = env::temp_dir().join(private_name("forge-resvg"));
+    fs::create_dir_all(&directory).map_err(|error| asset_error(key, error))?;
+    let source = directory.join("asset.svg");
+    let result = rasterise_in(resvg, key, svg, &source, destination);
+    let _ = fs::remove_dir_all(&directory);
+    result
+}
+
+/// Runs the rasteriser for one asset against prepared paths.
+fn rasterise_in(
+    resvg: &Path,
+    key: &str,
+    svg: &str,
+    source: &Path,
+    destination: &Path,
+) -> Result<(), ExportError> {
+    fs::write(source, svg).map_err(|error| asset_error(key, error))?;
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent).map_err(|error| asset_error(key, error))?;
+    }
+    let run = run_supervised(
+        resvg,
+        &[
+            source.as_os_str().to_os_string(),
+            destination.as_os_str().to_os_string(),
+        ],
+        Duration::from_secs(RASTER_DEADLINE_SECONDS),
+    )
+    .map_err(|error| ExportError::Asset {
+        key: key.to_string(),
+        detail: error.to_string(),
+    })?;
+    if run.status != 0 {
+        return Err(ExportError::Asset {
+            key: key.to_string(),
+            detail: failure_detail(&run),
+        });
+    }
+    Ok(())
+}
+
+/// Writes the job into the export project as stable JSON.
+fn write_job(project: &Path, job: &ExportJob) -> Result<(), ExportError> {
+    let path = project.join(JOB_NAME);
+    let bytes = wire::stable_json(job).map_err(|error| ExportError::Io {
+        path: path.display().to_string(),
+        source: io::Error::other(error),
+    })?;
+    write_staged(&path, &bytes)
+}
+
+/// Imports every resource the staged project holds.
+fn run_import(
+    tools: &GodotTools,
+    project: &Path,
+    import_deadline: Duration,
+) -> Result<(), ExportError> {
+    let import_arguments = vec![
+        os("--headless"),
+        os("--path"),
+        project.as_os_str().to_os_string(),
+        os("--editor"),
+        os("--import"),
+        os("--quit"),
+    ];
+    let import = run_supervised(&tools.godot, &import_arguments, import_deadline)?;
+    ensure_success(&command_line(&tools.godot, &import_arguments), &import)
+}
+
+/// Builds, saves, reloads and inspects the scene.
+fn run_build(
+    tools: &GodotTools,
+    project: &Path,
+    build_deadline: Duration,
+) -> Result<(), ExportError> {
+    let build_arguments = vec![
+        os("--headless"),
+        os("--path"),
+        project.as_os_str().to_os_string(),
+        os("--script"),
+        os(BOOTSTRAP_SCRIPT),
+        os("--"),
+        project.join(JOB_NAME).into_os_string(),
+        project.join(REPORT_NAME).into_os_string(),
+    ];
+    let build = run_supervised(&tools.godot, &build_arguments, build_deadline)?;
+    ensure_success(&command_line(&tools.godot, &build_arguments), &build)
+}
+
+/// Reads the report the engine wrote.
+///
+/// A missing or unparsable report is almost always an extension that was never
+/// loaded, so the detail names the build recipe.
+fn read_report(project: &Path) -> Result<ExportReport, ExportError> {
+    let path = project.join(REPORT_NAME);
+    let hint = "the extension library may be missing or outdated; build it with `just build-godot`";
+    let bytes = read_staged(&path).map_err(|error| ExportError::ReportRead {
+        path: path.display().to_string(),
+        detail: format!("{error}; {hint}"),
+    })?;
+    serde_json::from_slice(&bytes).map_err(|error| ExportError::ReportRead {
+        path: path.display().to_string(),
+        detail: format!("{error}; {hint}"),
+    })
+}
+
+/// Verifies the report against the job and the files it claims to have written.
+fn verify_report(
+    project: &Path,
+    job: &ExportJob,
+    report: &ExportReport,
+) -> Result<(), ExportError> {
+    if report.contract != CONTRACT_VERSION {
+        return Err(ExportError::Report(format!(
+            "the export report speaks contract {} but this build speaks {CONTRACT_VERSION}; \
+             build the extension with `just build-godot`",
+            report.contract
+        )));
+    }
+    if !report.ok {
+        return Err(ExportError::Report(format!(
+            "the engine reported the scene export as failed: {}",
+            report.errors.join("; ")
+        )));
+    }
+    if !report.errors.is_empty() {
+        return Err(ExportError::Report(format!(
+            "the engine reported the scene export as successful but carried errors: {}",
+            report.errors.join("; ")
+        )));
+    }
+    if report.nodes != job.nodes.len() {
+        return Err(ExportError::Report(format!(
+            "the export report recorded {} nodes but the job holds {}",
+            report.nodes,
+            job.nodes.len()
+        )));
+    }
+    if report.diagnostics != job.diagnostics {
+        return Err(ExportError::Report(
+            "the export report did not echo the job's diagnostics unchanged".to_string(),
+        ));
+    }
+    for file in &report.files {
+        verify_file(project, file)?;
+    }
+    Ok(())
+}
+
+/// Verifies one reported file exists with the digest the report recorded.
+fn verify_file(project: &Path, file: &ExportedFile) -> Result<(), ExportError> {
+    let path = resolve_inside(project, &file.path).ok_or_else(|| {
+        ExportError::Report(format!(
+            "the export report names the path '{}', which is not project-relative",
+            file.path
+        ))
+    })?;
+    if !is_hex_digest(&file.sha256) {
+        return Err(ExportError::Report(format!(
+            "the export report records '{}' without a 64-digit SHA-256 digest",
+            file.path
+        )));
+    }
+    let digest = fingerprint::sha256_file(&path).map_err(|error| {
+        ExportError::Report(format!(
+            "the export report names '{}' but it could not be read: {error}",
+            file.path
+        ))
+    })?;
+    if digest != file.sha256 {
+        return Err(ExportError::Report(format!(
+            "the export report claims '{}' has digest {} but it is {digest}",
+            file.path, file.sha256
+        )));
+    }
+    Ok(())
+}
+
+/// Returns the project directory a job's namespace is rooted at.
+fn namespace_root(project: &Path, namespace: &str) -> Result<PathBuf, ExportError> {
+    let relative = namespace.strip_prefix("res://").ok_or_else(|| {
+        ExportError::Report(format!(
+            "the job namespace '{namespace}' is not a Godot resource path"
+        ))
+    })?;
+    resolve_inside(project, relative).ok_or_else(|| {
+        ExportError::Report(format!(
+            "the job namespace '{namespace}' is not project-relative"
+        ))
+    })
+}
+
+/// Resolves a relative path below `base`, rejecting anything that escapes it.
+fn resolve_inside(base: &Path, relative: &str) -> Option<PathBuf> {
+    if relative.is_empty() {
+        return None;
+    }
+    let candidate = Path::new(relative);
+    if candidate.is_absolute() {
+        return None;
+    }
+    let mut resolved = base.to_path_buf();
+    for component in candidate.components() {
+        match component {
+            Component::Normal(part) => resolved.push(part),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    Some(resolved)
+}
+
+/// Returns whether `text` is a 64-digit lowercase hexadecimal digest.
+fn is_hex_digest(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// Fails a run that exited nonzero or printed an engine diagnostic.
+fn ensure_success(command: &str, run: &EngineRun) -> Result<(), ExportError> {
+    if run.status != 0 || !engine_errors(&run.output).is_empty() {
+        return Err(ExportError::EngineFailed {
+            command: command.to_string(),
+            detail: failure_detail(run),
+        });
+    }
+    Ok(())
+}
+
+/// Returns the diagnostic a failed run is reported with.
+///
+/// The first engine error wins, because it is the cause; otherwise the last line
+/// the run printed names where it stopped.
+fn failure_detail(run: &EngineRun) -> String {
+    if let Some(first) = engine_errors(&run.output).first() {
+        return first.clone();
+    }
+    if let Some(line) = run
+        .output
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+    {
+        return line.trim().to_string();
+    }
+    format!("exit status {}", run.status)
+}
+
+/// Builds an owned argument from a literal.
+fn os(argument: &str) -> OsString {
+    OsString::from(argument)
+}
+
+/// Renders a command for diagnostics.
+fn command_line(program: &Path, arguments: &[OsString]) -> String {
+    let mut text = program.display().to_string();
+    for argument in arguments {
+        text.push(' ');
+        text.push_str(&argument.to_string_lossy());
+    }
+    text
+}
+
+/// Renders a file system failure with its location.
+fn io_error(path: &Path, error: io::Error) -> ExportError {
+    ExportError::Io {
+        path: path.display().to_string(),
+        source: error,
+    }
+}
+
+/// Renders an asset failure with the asset's key.
+fn asset_error(key: &str, error: io::Error) -> ExportError {
+    ExportError::Asset {
+        key: key.to_string(),
+        detail: error.to_string(),
+    }
+}

@@ -160,7 +160,7 @@ fn parse(arguments: &[String]) -> Result<Invocation, String> {
                 return Err(format!("unrecognized argument '{extra}'"));
             }
             options.kind = BuildKind::parse(&kind).ok_or_else(|| {
-                format!("unrecognized resource kind '{kind}'; expected monsters or all")
+                format!("unrecognized resource kind '{kind}'; expected monsters, maps or all")
             })?;
             Ok(Invocation::Build(paths, options))
         }
@@ -218,7 +218,7 @@ fn usage(program: &str) -> String {
         "{program} converts authored SWF resources into a compact Godot resource tree.\n\
          \n\
          Usage:\n\
-         \x20 {program} [OPTIONS] build <monsters|all>\n\
+         \x20 {program} [OPTIONS] build <monsters|maps|all>\n\
          \x20 {program} [OPTIONS] playground sync [--update-lock] [--with-debug]\n\
          \n\
          Options:\n\
@@ -231,7 +231,7 @@ fn usage(program: &str) -> String {
          \x20 --only <RESOURCE_OR_KEY>  convert only this resource or catalog key; repeatable\n\
          \x20 --force                   convert every selected resource even when its record\n\
          \x20                             still matches\n\
-         \x20 --debug-json              also write the readable animation_debug.json\n\
+         \x20 --debug-json              also write the readable per-resource debug data\n\
          \x20 --sprite-fps <RESOURCE:CHARACTER_ID=FPS>\n\
          \x20                             nested clip rate for one resource; repeatable\n\
          \x20 --profile <rendering|size>  conversion profile (default: rendering)\n\

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/framewright", "crates/framewright-reference", "crates/tdsheep-forge"]
+members = ["crates/framewright", "crates/framewright-reference", "crates/tdsheep-forge", "crates/forge-godot"]
 resolver = "3"
 
 [workspace.package]
@@ -14,6 +14,10 @@ publish = false
 flate2 = "1.0"
 framewright = { path = "crates/framewright" }
 futures = "0.3"
+# The GDExtension binding the map scene builder is written against. It is used
+# only by `crates/forge-godot`, which is a build tool and never a dependency of
+# a delivered runtime.
+godot = { version = "0.5.5", features = ["api-4-7"] }
 indexmap = { version = "2", features = ["serde"] }
 png = "0.18"
 # The reference oracle's player stack. Git-only (unpublished crates), declared
