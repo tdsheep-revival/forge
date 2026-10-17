@@ -14,6 +14,7 @@
 
 use godot::prelude::*;
 
+pub mod image;
 pub mod job;
 pub mod nodes;
 pub mod scene;

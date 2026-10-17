@@ -1378,6 +1378,7 @@ dependencies = [
  "byteorder-lite",
  "moxcms",
  "num-traits",
+ "png",
  "tiff",
 ]
 
@@ -2658,6 +2659,7 @@ name = "tdsheep-forge"
 version = "0.1.0"
 dependencies = [
  "framewright",
+ "image",
  "indexmap",
  "serde",
  "serde_json",

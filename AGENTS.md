@@ -98,11 +98,36 @@ pipeline, which stays the production path until the cutover commit.
   The job and report types it shares with this crate (`export::{ExportJob,
   ExportReport, NodeSpec, AssetSpec, Scalar}`) are the wire contract: a field
   the engine does not know, or a missing one, is a failure, not a default.
-- This slice is the map baseline, not map parity with the Python pipeline: the
-  delivered scene is the compiled display list with no optimization pass — no
-  shared atlases across maps, no tiles, no crops, no quantisation and no
-  imported texture compression. Those passes arrive one commit at a time, and
-  each of them has to keep the scene loading and every recorded quality gate.
+- This slice is the map baseline plus the first size pass family. A map
+  conversion compiles the display list and then runs the recorded pass chain
+  over the typed plan before the scene is built: `01-unused-prune` removes the
+  assets no node draws, `02-shared` merges assets that materialize to the same
+  bytes at the same geometry, `04-resolution` lowers a `bg`/`mg` texture's
+  density to the factor the recorded density rule chooses and keeps it only when
+  the engine's own rendering still passes every recorded gate at `MAX_ZOOM`, and
+  `05-crop` removes a texture's transparent border with two pixels of padding.
+  Every pass that changes a texture compensates through the plan — the asset's
+  raster scale and view rect are what the delivered sprite draws from — so a
+  reduced or cropped asset lands exactly where the compiled one did.
+- The chain measures what it decides. `optimize::pipeline` stages assets into a
+  throwaway project, the engine imports them, and `forge-godot`'s image class
+  dumps each texture's pixels and coverage plane; `optimize::measure` holds the
+  comparison (premultiplied black and white composites, local blocks and
+  magnified detail patches) and the recorded gates (`1.25`, `5.0`, `3.0`,
+  `0.6`, and `2` for a compressed candidate). A candidate is staged as its own
+  file, so a rejection has nothing to restore: the plan keeps the asset it had.
+  Each map's journal is delivered as the readable
+  `intermediate/maps/<id>/optimization.json`, and the pass rows are recorded in
+  the delivered diagnostics as well.
+- Map optimization is not parity with the Python pipeline yet: geometry
+  candidates, coverage planes, palettes, lossless source formats, sparse tiles,
+  cross-map atlas and material sharing, imported texture compression and the
+  refinement chain all arrive one commit at a time, and each of them has to keep
+  the scene loading and every recorded quality gate.
+- A build reuses a resource only while its recorded fingerprints match, and the
+  size pass rules are part of the conversion options, so changing a gate, a
+  factor or a rule recompiles the artwork instead of delivering a mix of two
+  rule sets.
 - The Rust conversion records its provenance under `intermediate/records/`: the
   canonical fingerprints a conversion was made from, the consumed input bytes,
   the delivered files with their hashes and the toolchain it ran with. A later

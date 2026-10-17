@@ -153,6 +153,31 @@ struct MaterializedAsset {
     bytes: Vec<u8>,
 }
 
+/// Builds the job asset one plan asset is delivered as.
+///
+/// The view rect is the asset's own bounds and the raster scale the density it
+/// was generated at, so a pass that rewrites either one moves the artwork with
+/// it: the sprite that draws the asset takes its scale from the raster scale and
+/// its position from the view rect's origin.
+pub fn asset_spec(asset: &crate::compile::map::MapAsset, path: &str) -> AssetSpec {
+    AssetSpec {
+        key: asset.key.clone(),
+        path: path.to_string(),
+        format: match asset.format {
+            MapAssetFormat::Svg => AssetFormat::Svg,
+            MapAssetFormat::Png => AssetFormat::Png,
+        },
+        svg: asset.svg.clone(),
+        bounds: [
+            wire::round6(asset.bounds.x_min),
+            wire::round6(asset.bounds.y_min),
+            wire::round6(asset.bounds.width()),
+            wire::round6(asset.bounds.height()),
+        ],
+        raster_scale: asset.raster_scale,
+    }
+}
+
 /// Writes every asset of a plan and reports what was measured.
 ///
 /// A baked asset is rasterised here because the engine's SVG importer does not
@@ -168,22 +193,7 @@ fn materialize(
     let mut png_bytes = 0_u64;
     for asset in &plan.assets {
         let path = format!("{asset_dir}/{}.{}", asset.key, asset.format.extension());
-        let spec = AssetSpec {
-            key: asset.key.clone(),
-            path: path.clone(),
-            format: match asset.format {
-                MapAssetFormat::Svg => AssetFormat::Svg,
-                MapAssetFormat::Png => AssetFormat::Png,
-            },
-            svg: asset.svg.clone(),
-            bounds: [
-                wire::round6(asset.bounds.x_min),
-                wire::round6(asset.bounds.y_min),
-                wire::round6(asset.bounds.width()),
-                wire::round6(asset.bounds.height()),
-            ],
-            raster_scale: asset.raster_scale,
-        };
+        let spec = asset_spec(asset, &path);
         let bytes = match spec.format {
             AssetFormat::Svg => spec.svg.clone().into_bytes(),
             AssetFormat::Png => {
@@ -379,7 +389,6 @@ fn node_spec(node: &PlanNode, parent: Option<usize>) -> NodeSpec {
 
 /// Builds the sprite leaf that draws one planned asset.
 fn sprite_spec(node: &PlanNode, parent: usize, spec: &AssetSpec) -> NodeSpec {
-    let scale = 1.0 / spec.raster_scale;
     let mut properties = IndexMap::new();
     // The texture is drawn from its top-left corner, which is where the
     // asset's own origin sits; a centered sprite would shift the artwork by
@@ -397,11 +406,25 @@ fn sprite_spec(node: &PlanNode, parent: usize, spec: &AssetSpec) -> NodeSpec {
         name: SPRITE_NAME.to_string(),
         parent,
         texture: spec.path.clone(),
-        transform: Transform([scale, 0.0, 0.0, scale, spec.bounds[0], spec.bounds[1]]),
+        transform: sprite_transform(spec),
         color: Color(authored_color(node.color)),
         material: None,
         properties,
     }
+}
+
+/// Returns the transform the sprite that draws one asset carries.
+///
+/// The rule is what makes a rewritten asset land where the one it replaced did:
+/// the sprite draws the texture's own pixels at `1 / raster_scale`, and it starts
+/// at the asset's view rect origin. A texture whose density was reduced declares
+/// fewer pixels for the same view rect, so its smaller raster scale draws it just
+/// as large; a cropped texture declares a view rect that starts where its
+/// artwork starts, so its position moves with the crop. Both are expressed in the
+/// asset alone, which is why a pass never has to touch a node.
+pub fn sprite_transform(spec: &AssetSpec) -> Transform {
+    let scale = 1.0 / spec.raster_scale;
+    Transform([scale, 0.0, 0.0, scale, spec.bounds[0], spec.bounds[1]])
 }
 
 /// Returns the metadata of one planned node, by engine property name.

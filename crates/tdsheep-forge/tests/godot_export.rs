@@ -49,6 +49,7 @@ fn diagnostics() -> MapDiagnostics {
         character_id: 1,
         fps: 24.0,
         catalog_keys: vec!["t1".to_string()],
+        optimization: None,
     }
 }
 

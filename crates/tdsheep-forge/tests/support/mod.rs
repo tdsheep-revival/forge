@@ -178,3 +178,36 @@ pub fn member_json(path: &Path, name: &str) -> Value {
         .unwrap_or_else(|| panic!("{name} is a member of {}", path.display()));
     serde_json::from_slice(&body).expect("the member is JSON")
 }
+
+/// Builds the plan of a map whose background layer draws one filled rectangle.
+///
+/// The rectangle is drawn inside its own bounds and is large enough that the
+/// size passes consider it — a density trial only applies above the recorded
+/// area threshold — which is what a pass measures: the artwork's bounds are the
+/// rectangle's own box, and everything a pass may rewrite is derived from the
+/// plan this returns. The source is synthesized, so no corpus asset is
+/// involved.
+pub fn background_map(export: &str) -> tdsheep_forge::compile::map::MapPlan {
+    use framewright::source::Document;
+    use tdsheep_forge::compile::map::compile_map;
+
+    let mut tags = TagList::new();
+    tags.shape(
+        1,
+        &Drawing::solid_rect(Rgba::rgb(180, 60, 60), 4.0, 4.0, 160.0, 160.0),
+    );
+    let mut inner = TagList::new();
+    inner.place(1, 1).show_frame();
+    tags.sprite(50, 1, &inner);
+    tags.export(50, export);
+    let bytes = Movie::new().tags(&tags).build_fws();
+    let document = Document::load(&bytes).expect("a synthetic source loads");
+    compile_map(
+        &document,
+        export,
+        &[export.to_string()],
+        "fixture.swf",
+        &bytes,
+    )
+    .expect("the synthetic map compiles")
+}

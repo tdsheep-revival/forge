@@ -34,12 +34,15 @@ use super::{
 };
 use crate::build::fingerprint;
 use crate::delivery::runtime::RUNTIME_FILES;
+use crate::optimize::measure::{self, MeasureJob, MeasureReport};
 use crate::wire;
 
 /// Deadline of the import pass, in seconds.
 pub const IMPORT_DEADLINE_SECONDS: u64 = 900;
 /// Deadline of the scene-building pass, in seconds.
 pub const BUILD_DEADLINE_SECONDS: u64 = 600;
+/// Deadline of one measurement pass, in seconds.
+pub const MEASURE_DEADLINE_SECONDS: u64 = 600;
 /// Deadline of one rasteriser run, in seconds.
 pub const RASTER_DEADLINE_SECONDS: u64 = 300;
 /// Name of the job inside the export project.
@@ -48,6 +51,12 @@ pub const JOB_NAME: &str = "forge-job.json";
 pub const REPORT_NAME: &str = "forge-report.json";
 /// Script the engine runs to build the scene.
 pub const BOOTSTRAP_SCRIPT: &str = "res://bootstrap.gd";
+/// Name of the measurement job inside a measurement project.
+pub const MEASURE_JOB_NAME: &str = "forge-measure.json";
+/// Name of the measurement report inside a measurement project.
+pub const MEASURE_REPORT_NAME: &str = "forge-measure-report.json";
+/// Script the engine runs to measure a project's textures.
+pub const MEASURE_SCRIPT: &str = "res://measure.gd";
 
 /// Name of the tracked host project file inside the export project.
 const PROJECT_FILE: &str = "project.godot";
@@ -55,6 +64,8 @@ const PROJECT_FILE: &str = "project.godot";
 const EXTENSION_FILE: &str = "forge_godot.gdextension";
 /// Name of the bootstrap script inside the export project.
 const BOOTSTRAP_FILE: &str = "bootstrap.gd";
+/// Name of the measurement script inside the export project.
+const MEASURE_FILE: &str = "measure.gd";
 /// Path of the engine's own list of the GDExtensions a project loads.
 const EXTENSION_LIST: &str = ".godot/extension_list.cfg";
 
@@ -64,6 +75,8 @@ const HOST_PROJECT: &[u8] = include_bytes!("../../../forge-godot/host/project.go
 const HOST_EXTENSION: &[u8] = include_bytes!("../../../forge-godot/host/forge_godot.gdextension");
 /// The tracked bootstrap script the second engine pass runs.
 const HOST_BOOTSTRAP: &[u8] = include_bytes!("../../../forge-godot/host/bootstrap.gd");
+/// The tracked measurement script a measurement barrier runs.
+const HOST_MEASURE: &[u8] = include_bytes!("../../../forge-godot/host/measure.gd");
 
 /// Builds, saves, reloads and inspects one scene inside its own project.
 pub fn export_scene(tools: &GodotTools, job: &ExportJob) -> Result<ExportReport, ExportError> {
@@ -128,7 +141,178 @@ fn recreate(project: &Path) -> Result<(), ExportError> {
 /// pass: the import pass loads no extension (see [`export_scene_with_deadlines`]).
 fn write_host_project(project: &Path) -> Result<(), ExportError> {
     write_staged(&project.join(PROJECT_FILE), HOST_PROJECT)?;
-    write_staged(&project.join(BOOTSTRAP_FILE), HOST_BOOTSTRAP)
+    write_staged(&project.join(BOOTSTRAP_FILE), HOST_BOOTSTRAP)?;
+    write_staged(&project.join(MEASURE_FILE), HOST_MEASURE)
+}
+
+/// Creates the throwaway project one measurement barrier runs in.
+///
+/// A measurement project holds the tracked host project and nothing else: the
+/// engine imports the assets a barrier stages into it, and the measurement pass
+/// reads them back. It is created from scratch, because a project that survived
+/// an earlier run would be read as if this run had imported it.
+pub fn create_measure_project(project: &Path) -> Result<(), ExportError> {
+    recreate(project)?;
+    write_host_project(project)
+}
+
+/// Runs one measurement barrier over a measurement project.
+///
+/// The assets the barrier measures are staged into the project by
+/// [`materialize_asset`] before this runs. The engine imports the project
+/// without the extension, because the editor's first import of a project that
+/// loads a GDExtension crashes the installed engine; the extension is installed
+/// for the measurement pass itself, which reads the imported textures back.
+pub fn measure(
+    tools: &GodotTools,
+    project: &Path,
+    job: &MeasureJob,
+) -> Result<MeasureReport, ExportError> {
+    measure_with_deadlines(
+        tools,
+        project,
+        job,
+        Duration::from_secs(IMPORT_DEADLINE_SECONDS),
+        Duration::from_secs(MEASURE_DEADLINE_SECONDS),
+    )
+}
+
+/// Runs one measurement barrier with explicit deadlines.
+pub fn measure_with_deadlines(
+    tools: &GodotTools,
+    project: &Path,
+    job: &MeasureJob,
+    import_deadline: Duration,
+    measure_deadline: Duration,
+) -> Result<MeasureReport, ExportError> {
+    write_measure_job(project, job)?;
+    remove_extension(project)?;
+    run_import(tools, project, import_deadline)?;
+    install_extension(project, &tools.library)?;
+    register_extension(project)?;
+    run_measure(tools, project, measure_deadline)?;
+    let report = read_measure_report(project)?;
+    verify_measure_report(job, &report)?;
+    Ok(report)
+}
+
+/// Removes the extension a previous barrier installed.
+///
+/// An import pass must not load the extension, so the declaration, the library
+/// and the engine's list of loaded extensions are removed before it runs.
+fn remove_extension(project: &Path) -> Result<(), ExportError> {
+    for path in [
+        project.join(EXTENSION_FILE),
+        project.join(extension_library_name()),
+        project.join(EXTENSION_LIST),
+    ] {
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(io_error(&path, error)),
+        }
+    }
+    Ok(())
+}
+
+/// Writes the measurement job into the project as stable JSON.
+fn write_measure_job(project: &Path, job: &MeasureJob) -> Result<(), ExportError> {
+    let path = project.join(MEASURE_JOB_NAME);
+    let bytes = wire::stable_json(job).map_err(|error| ExportError::Io {
+        path: path.display().to_string(),
+        source: io::Error::other(error),
+    })?;
+    write_staged(&path, &bytes)
+}
+
+/// Measures the imported textures of one project.
+fn run_measure(tools: &GodotTools, project: &Path, deadline: Duration) -> Result<(), ExportError> {
+    let arguments = vec![
+        os("--headless"),
+        os("--path"),
+        project.as_os_str().to_os_string(),
+        os("--script"),
+        os(MEASURE_SCRIPT),
+        os("--"),
+        project.join(MEASURE_JOB_NAME).into_os_string(),
+        project.join(MEASURE_REPORT_NAME).into_os_string(),
+    ];
+    let run = run_supervised(&tools.godot, &arguments, deadline)?;
+    ensure_success(&command_line(&tools.godot, &arguments), &run)
+}
+
+/// Reads the measurement report the engine wrote.
+fn read_measure_report(project: &Path) -> Result<MeasureReport, ExportError> {
+    let path = project.join(MEASURE_REPORT_NAME);
+    let hint = "the extension library may be missing or outdated; build it with `just build-godot`";
+    let bytes = read_staged(&path).map_err(|error| ExportError::ReportRead {
+        path: path.display().to_string(),
+        detail: format!("{error}; {hint}"),
+    })?;
+    serde_json::from_slice(&bytes).map_err(|error| ExportError::ReportRead {
+        path: path.display().to_string(),
+        detail: format!("{error}; {hint}"),
+    })
+}
+
+/// Verifies a measurement report against the job it answers.
+///
+/// A report that names another asset, or another dump, is not a measurement of
+/// this barrier, and a dump that is not on disk is not a measurement at all.
+fn verify_measure_report(job: &MeasureJob, report: &MeasureReport) -> Result<(), ExportError> {
+    if report.contract != measure::CONTRACT_VERSION {
+        return Err(ExportError::Report(format!(
+            "the measurement report speaks contract {} but this build speaks {}; \
+             build the extension with `just build-godot`",
+            report.contract,
+            measure::CONTRACT_VERSION
+        )));
+    }
+    if report.assets.len() != job.targets.len() {
+        return Err(ExportError::Report(format!(
+            "the measurement report measured {} assets but the job asked for {}",
+            report.assets.len(),
+            job.targets.len()
+        )));
+    }
+    for (target, measured) in job.targets.iter().zip(&report.assets) {
+        if measured.path != target.path {
+            return Err(ExportError::Report(format!(
+                "the measurement report measured '{}' where the job asked for '{}'",
+                measured.path, target.path
+            )));
+        }
+        if let Some(error) = &measured.error {
+            return Err(ExportError::Report(format!(
+                "'{}' could not be measured: {error}",
+                measured.path
+            )));
+        }
+        for dump in [&measured.pixels, &measured.coverage] {
+            if dump != &target.pixels && dump != &target.coverage {
+                return Err(ExportError::Report(format!(
+                    "the measurement report wrote '{}', which the job did not ask for",
+                    dump.display()
+                )));
+            }
+            let size = fs::metadata(dump)
+                .map_err(|error| ExportError::Report(format!("{}: {error}", dump.display())))?
+                .len();
+            if size == 0 {
+                return Err(ExportError::Report(format!(
+                    "the measurement report left '{}' empty",
+                    dump.display()
+                )));
+            }
+        }
+        if measured.width == 0 || measured.height == 0 {
+            return Err(ExportError::Report(format!(
+                "the measurement report recorded '{}' as {}x{}",
+                measured.path, measured.width, measured.height
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Installs the extension declaration and the built library.
@@ -165,8 +349,11 @@ fn write_runtime_layer(project: &Path, namespace: &str) -> Result<(), ExportErro
     Ok(())
 }
 
-/// Materializes one asset inside the export project.
-fn materialize_asset(
+/// Materializes one asset inside a project.
+///
+/// The size passes stage their candidates through this same rule, so a texture a
+/// barrier measures is produced exactly as the delivery produces it.
+pub fn materialize_asset(
     tools: &GodotTools,
     project: &Path,
     asset: &AssetSpec,

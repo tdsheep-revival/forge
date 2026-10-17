@@ -18,6 +18,9 @@ futures = "0.3"
 # only by `crates/forge-godot`, which is a build tool and never a dependency of
 # a delivered runtime.
 godot = { version = "0.5.5", features = ["api-4-7"] }
+# Decoding the pixel dumps the engine writes for the map size passes. Only the
+# PNG codec is needed: every dump the measurement layer reads is a PNG.
+image = { version = "0.25", default-features = false, features = ["png"] }
 indexmap = { version = "2", features = ["serde"] }
 png = "0.18"
 # The reference oracle's player stack. Git-only (unpublished crates), declared

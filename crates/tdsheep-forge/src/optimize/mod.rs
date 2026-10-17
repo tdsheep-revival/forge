@@ -1,0 +1,393 @@
+//! The map size pass family: prune, share, reduce density and crop.
+//!
+//! One conversion compiles a map into a [`MapPlan`](crate::compile::map::MapPlan)
+//! and then runs this chain over it before the scene is built, so the delivered
+//! scene, its textures and its readable manifest all describe the optimized
+//! plan. Every pass either rewrites the typed plan or leaves it untouched;
+//! nothing edits a serialized scene, and a candidate that fails its gates is
+//! never applied.
+//!
+//! # The recorded chain
+//!
+//! The order of the passes is part of the conversion contract, and it is
+//! recorded once, in [`PASS_CHAIN`] for the size passes and in
+//! [`REFINEMENT_CHAIN`] for the refinement that follows them. A pass this slice
+//! does not implement keeps its position in the chain, so a later slice inserts
+//! its statements where they belong instead of renumbering what exists.
+//!
+//! # What each implemented pass does
+//!
+//! - `01-unused-prune` removes every asset no node draws. The compiler registers
+//!   an asset only where a drawing is needed, but a flattened symbol table can
+//!   hold entries no emitted frame reaches, and a pass that never measured zero
+//!   could not prove it.
+//! - `02-shared` merges assets that materialize to the same delivered bytes into
+//!   one resource and rewrites the references. Content addressing already
+//!   collapses equal markup, so this pass folds what that cannot see: equal
+//!   *rasterized* bytes. Two assets are merged only when they are also
+//!   geometrically identical, because the sprite that draws them derives its
+//!   scale and position from the asset; equal bytes with a different scale or
+//!   view would move the artwork.
+//! - `04-resolution` lowers a texture's density for the artwork of the `bg` and
+//!   `mg` layers. The recorded density rule decides whether the artwork can
+//!   afford it and by how much — a factor from [`DENSITY_FACTORS`], never a whole
+//!   one — and the recorded gates decide whether the candidate is applied: the
+//!   engine re-imports it and its rendering has to pass every gate at the
+//!   maximum zoom. A candidate the gates reject is deleted and the plan keeps the
+//!   texture it had. The plan carries the compensation: the asset's raster scale
+//!   is multiplied by the factor and its markup declares the smaller pixel size,
+//!   so the artwork lands exactly where it did.
+//! - `05-crop` removes the transparent border of a texture, keeping
+//!   [`CROP_PADDING`] pixels of margin. Cropping is lossless — the removed
+//!   pixels are fully transparent, and a color filter never creates coverage out
+//!   of transparent padding — so it needs no gate and no engine round trip:
+//!   the box comes from the coverage plane the engine measured, the asset's view
+//!   rect moves to it, and the sprite's position follows the same rect, so
+//!   nothing shifts in the scene. A crop that would keep at least
+//!   [`MAXIMUM_CROP_AREA`] of the texture is skipped as not worth a new file.
+//!
+//! # Measurement
+//!
+//! A pass never guesses what a texture looks like in the engine. [`pipeline`]
+//! stages the assets into a throwaway project, has the engine import them, and
+//! has the engine dump their pixels and their coverage planes through
+//! [`crate::export::host::measure`]; [`measure`] holds the comparison and the
+//! recorded gates. A barrier runs only when raster content changed, so pruning
+//! and sharing are accounted for by the measurements already taken.
+//!
+//! # Rejection
+//!
+//! A candidate is built as a separate asset file and measured there. Accepting
+//! it rewrites the plan's asset entry; rejecting it deletes the candidate file
+//! and leaves the plan entry exactly as it was, so there is no half-applied
+//! geometry, resource, material or import to restore. The journal
+//! [`pipeline::OptimizeReport`] records both outcomes with the measurements that
+//! decided them.
+
+pub mod crop;
+pub mod measure;
+pub mod pipeline;
+pub mod resolution;
+pub mod shared;
+pub mod unused;
+
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+
+use crate::compile::flat;
+use crate::export::ExportError;
+
+/// The size pass chain, in the recorded order.
+///
+/// The order is fixed: each pass sees what the previous one delivered, so a
+/// pass that moves does not merely run at a different time, it decides
+/// differently. `03-geometry`, `06-coverage`, `07-palette`, `08-format` and
+/// `09-runtime-metadata` are recorded here and implemented by later slices.
+pub const PASS_CHAIN: [&str; 10] = [
+    "00-baseline",
+    "01-unused-prune",
+    "02-shared",
+    "03-geometry",
+    "04-resolution",
+    "05-crop",
+    "06-coverage",
+    "07-palette",
+    "08-format",
+    "09-runtime-metadata",
+];
+
+/// The refinement chain that runs after [`PASS_CHAIN`], in the recorded order.
+///
+/// This slice records the order only: refinement is a separate chain over the
+/// same workspace, and none of its passes runs yet.
+pub const REFINEMENT_CHAIN: [&str; 6] = [
+    "01-materials",
+    "02-error-resolution",
+    "03-tiles",
+    "04-gpu-compression",
+    "05-atlas",
+    "06-source-formats",
+];
+
+/// Revision of the pass chain's recorded behavior.
+///
+/// The revision is part of the conversion options, so a build that changes a
+/// gate, a factor or a rule invalidates the artwork conversions it would
+/// otherwise reuse instead of delivering a mix of two rule sets.
+pub const OPTIMIZATION_VERSION: u32 = 1;
+
+/// The density factors a reduction may choose from, smallest first.
+pub const DENSITY_FACTORS: [f64; 5] = [0.125, 0.25, 0.5, 0.75, 1.0];
+
+/// The factor below which a density reduction is applied at all.
+pub const MINIMUM_DENSITY: f64 = 0.999;
+
+/// The share of its own area a texture keeps for a crop to be applied.
+pub const MAXIMUM_CROP_AREA: f64 = 0.95;
+
+/// The transparent margin a crop keeps, in pixels.
+pub const CROP_PADDING: u32 = 2;
+
+/// The layers a texture density reduction applies to.
+pub const DENSITY_LAYERS: [&str; 2] = ["bg", "mg"];
+
+/// The area below which a texture is too small for a density trial.
+///
+/// The recorded refinement chain skips a texture smaller than this before it
+/// tries a factor, and the reason is measurable: a decoration a few dozen pixels
+/// across carries features one or two texels wide, so removing a quarter of its
+/// texels removes whole parts of it — the comparison duly reports an alpha error
+/// of tens of units, which is not a strict gate but a real loss. Above the
+/// threshold a texture holds enough texels per feature that a mild reduction is
+/// a resampling question rather than a structural one, which is what the gates
+/// exist to decide.
+pub const MINIMUM_DENSITY_AREA: u64 = 65_536;
+
+/// The namespace every generated document declares.
+pub const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
+
+/// Why one pass chain could not run.
+#[derive(Debug, thiserror::Error)]
+pub enum OptimizeError {
+    /// The engine could not be driven for a measurement barrier.
+    #[error("{0}")]
+    Export(#[from] ExportError),
+    /// A measurement could not be compared.
+    #[error("{0}")]
+    Measure(#[from] measure::MeasureError),
+    /// The plan cannot be optimized as it stands.
+    #[error("{0}")]
+    Plan(String),
+    /// A staging file could not be read or written.
+    #[error("{path}: {source}")]
+    Io {
+        /// The file that failed.
+        path: String,
+        /// The failure itself.
+        source: std::io::Error,
+    },
+}
+
+impl OptimizeError {
+    /// Renders a file system failure with the path it belongs to.
+    pub(crate) fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Io {
+            path: path.into().display().to_string(),
+            source,
+        }
+    }
+}
+
+/// The recorded options one pass chain runs with.
+#[derive(Clone, Debug)]
+pub struct OptimizeOptions {
+    /// The maximum zoom the quality gates preserve fidelity for.
+    pub max_zoom: f64,
+    /// The metric thresholds every candidate has to pass.
+    pub gates: measure::Gates,
+}
+
+impl Default for OptimizeOptions {
+    fn default() -> Self {
+        Self {
+            max_zoom: 3.0,
+            gates: measure::Gates::default(),
+        }
+    }
+}
+
+impl OptimizeOptions {
+    /// Returns the options one map build runs with.
+    pub fn new(max_zoom: f64) -> Self {
+        Self {
+            max_zoom,
+            ..Self::default()
+        }
+    }
+
+    /// Renders the options that participate in a conversion fingerprint.
+    ///
+    /// The chain, the revision, the gates and the rules of every implemented
+    /// pass are recorded, so a build that changes any of them recompiles the
+    /// artwork instead of reusing a delivery made under different rules.
+    pub fn options_json(&self) -> Value {
+        json!({
+            "chain": PASS_CHAIN,
+            "crop_padding": CROP_PADDING,
+            "crop_retained_area": MAXIMUM_CROP_AREA,
+            "density_factors": DENSITY_FACTORS,
+            "gates": {
+                "alpha_max": self.gates.alpha_max,
+                "alpha_rmse": self.gates.alpha_rmse,
+                "local_rmse": self.gates.local_rmse,
+                "p99": self.gates.p99,
+                "rmse": self.gates.rmse,
+            },
+            "minimum_density": MINIMUM_DENSITY,
+            "minimum_density_area": MINIMUM_DENSITY_AREA,
+            "refinement_chain": REFINEMENT_CHAIN,
+            "version": OPTIMIZATION_VERSION,
+        })
+    }
+}
+
+/// The declared size and view box of one generated document.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SvgHeader {
+    /// The document's declared width, in pixels.
+    pub width: f32,
+    /// The document's declared height, in pixels.
+    pub height: f32,
+    /// The view box, as `[min_x, min_y, width, height]`.
+    pub view: [f32; 4],
+}
+
+/// Reads the header of one generated document.
+///
+/// Only the header this repository generates is understood: an `<svg>` element
+/// that declares the namespace, a width, a height and a four-number view box.
+/// Anything else is refused, so a document that cannot be rewritten is never
+/// rewritten wrongly.
+pub fn svg_header(svg: &str) -> Option<SvgHeader> {
+    let header = header_element(svg)?;
+    if !header.starts_with("<svg") {
+        return None;
+    }
+    let namespace = attribute(header, "xmlns")?;
+    if namespace != SVG_NAMESPACE {
+        return None;
+    }
+    let width = number_attribute(header, "width")?;
+    let height = number_attribute(header, "height")?;
+    let view = attribute(header, "viewBox")?;
+    let values: Vec<f32> = view
+        .split_whitespace()
+        .map(str::parse::<f32>)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let [min_x, min_y, view_width, view_height] = values.as_slice() else {
+        return None;
+    };
+    Some(SvgHeader {
+        width,
+        height,
+        view: [*min_x, *min_y, *view_width, *view_height],
+    })
+}
+
+/// Rewrites a generated document's header for a new view box and pixel size.
+///
+/// The body is kept verbatim, so a rewrite only changes what the engine
+/// rasterizes: which part of the artwork the document covers, and how many
+/// pixels its declared size asks for. The declared size is the document's own
+/// pixel size, which is what the engine's importer and the rasterizer both
+/// honor, so a reduced document really is imported smaller.
+pub fn rewrite_svg(svg: &str, view: [f32; 4], width: f32, height: f32) -> Option<String> {
+    svg_header(svg)?;
+    let body = body_of(svg)?;
+    Some(format!(
+        "<svg xmlns=\"{SVG_NAMESPACE}\" width=\"{}\" height=\"{}\" viewBox=\"{} {} {} {}\">{body}",
+        flat::number(width),
+        flat::number(height),
+        flat::number(view[0]),
+        flat::number(view[1]),
+        flat::number(view[2]),
+        flat::number(view[3]),
+    ))
+}
+
+/// Returns the header element of a document, with its brackets.
+fn header_element(svg: &str) -> Option<&str> {
+    let start = svg.find('<')?;
+    let end = svg[start..].find('>')? + start;
+    Some(&svg[start..=end])
+}
+
+/// Returns everything after a document's header, including its closing tag.
+fn body_of(svg: &str) -> Option<&str> {
+    let end = svg.find('>')?;
+    Some(&svg[end + 1..])
+}
+
+/// Returns one attribute of a header element.
+///
+/// An attribute is only recognized where its name starts a word — at the
+/// beginning of the element, or after whitespace — so a name that merely ends
+/// another one is never matched.
+fn attribute<'a>(header: &'a str, name: &str) -> Option<&'a str> {
+    let mut cursor = 0;
+    while let Some(found) = header[cursor..].find(name) {
+        let position = cursor + found;
+        let previous = header[..position].chars().next_back();
+        cursor = position + name.len();
+        if previous.is_some_and(|character| !character.is_whitespace() && character != '<') {
+            continue;
+        }
+        let Some(after) = header[cursor..].strip_prefix('=') else {
+            continue;
+        };
+        let after = after.trim_start();
+        let Some(quote) = after
+            .chars()
+            .next()
+            .filter(|value| *value == '"' || *value == '\'')
+        else {
+            continue;
+        };
+        let value = &after[quote.len_utf8()..];
+        return Some(&value[..value.find(quote)?]);
+    }
+    None
+}
+
+/// Returns one numeric attribute of a header element.
+fn number_attribute(header: &str, name: &str) -> Option<f32> {
+    attribute(header, name)?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Returns one generated document with a recognizable header and body.
+    fn document() -> String {
+        format!(
+            "<svg xmlns=\"{SVG_NAMESPACE}\" width=\"16\" height=\"12\" \
+             viewBox=\"4 2 8 6\"><path d=\"M0 0 L1 1 Z\" fill=\"#ffffff\" /></svg>\n"
+        )
+    }
+
+    #[test]
+    fn the_header_of_a_generated_document_is_read() {
+        let header = svg_header(&document()).expect("the header is understood");
+        assert_eq!(header.width, 16.0);
+        assert_eq!(header.height, 12.0);
+        assert_eq!(header.view, [4.0, 2.0, 8.0, 6.0]);
+    }
+
+    #[test]
+    fn a_document_that_is_not_the_generated_form_is_refused() {
+        assert_eq!(svg_header(""), None);
+        assert_eq!(svg_header("<svg width=\"1\" height=\"1\"/>"), None);
+        assert_eq!(
+            svg_header("<svg xmlns=\"http://example.com\" width=\"1\" height=\"1\"/>"),
+            None
+        );
+        assert_eq!(
+            svg_header(&format!(
+                "<svg xmlns=\"{SVG_NAMESPACE}\" width=\"1\" height=\"1\"/>"
+            )),
+            None
+        );
+    }
+
+    #[test]
+    fn a_rewrite_replaces_the_header_and_keeps_the_body() {
+        let rewritten = rewrite_svg(&document(), [4.0, 2.0, 4.0, 3.0], 8.0, 6.0)
+            .expect("the document is rewritten");
+        assert!(rewritten.contains("width=\"8\" height=\"6\" viewBox=\"4 2 4 3\""));
+        assert!(rewritten.contains("<path d=\"M0 0 L1 1 Z\" fill=\"#ffffff\" />"));
+        assert!(rewritten.ends_with("</svg>\n"));
+    }
+}

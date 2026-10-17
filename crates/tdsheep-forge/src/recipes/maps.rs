@@ -16,9 +16,9 @@ use crate::build::BuildError;
 use crate::build::context::{BuildContext, Profile, Recipe};
 use crate::build::provenance::{self, Options};
 use crate::delivery::catalog::CatalogRow;
-use crate::delivery::{DeliveryError, map};
+use crate::delivery::{DeliveredFile, DeliveryError, map};
 use crate::manifest::{self, ManifestError, ResourceEntry};
-use crate::{compile, export, wire};
+use crate::{compile, export, optimize, wire};
 
 /// Maximum intended camera zoom the size passes preserve fidelity for.
 pub const MAX_ZOOM: f64 = 3.0;
@@ -26,6 +26,8 @@ pub const MAX_ZOOM: f64 = 3.0;
 pub const TILE_LIMIT: i64 = 16;
 /// Occupied tile regions allowed per source texture in the size profile.
 pub const TILE_LIMIT_SIZE: i64 = 64;
+/// Readable name of the size pass chain's journal.
+pub const OPTIMIZATION_JOURNAL: &str = "optimization.json";
 
 /// The map pipeline.
 pub struct Maps;
@@ -57,6 +59,11 @@ impl RecipePlan for Maps {
             Profile::Rendering => TILE_LIMIT,
             Profile::Size => TILE_LIMIT_SIZE,
         };
+        // The size pass chain is part of the conversion, so its revision, its
+        // gates and the rules of every pass it runs are recorded with the
+        // options: a build that changes one of them recompiles the artwork
+        // instead of reusing a delivery made under other rules.
+        let optimization = optimize::OptimizeOptions::new(MAX_ZOOM);
         Options::new(context.options.profile.name(), BTreeMap::new())
             .with(
                 "raster_scale",
@@ -65,6 +72,7 @@ impl RecipePlan for Maps {
             .with("scene_format", Value::from("scn"))
             .with("max_zoom", wire::number(MAX_ZOOM))
             .with("tile_limit", Value::from(tile_limit))
+            .with("optimization", optimization.options_json())
     }
 
     fn resource_options(&self, context: &BuildContext<'_>, _entry: &ResourceEntry) -> Options {
@@ -94,17 +102,39 @@ impl RecipePlan for Maps {
         let mut plan =
             compile::map::compile_map(&document, &entry.resource_id, &entry.keys, &file, &bytes)
                 .map_err(|error| error.to_string())?;
+        // The size passes run before the scene is built, because they decide what
+        // the scene draws: a pruned asset has no node, a shared one is drawn by
+        // more of them, and a reduced or cropped texture is drawn at the scale and
+        // position its own view rect now describes.
+        let optimization = optimize::OptimizeOptions::new(MAX_ZOOM);
+        let report = optimize::pipeline::run(
+            &mut plan,
+            tools.godot().map_err(|error| error.to_string())?,
+            context.namespace,
+            &optimization,
+            &context.paths.staging_root(),
+        )
+        .map_err(|error| error.to_string())?;
+        for row in &report.passes {
+            println!("        {}", row.line(&entry.resource_id));
+        }
+        println!("        {}", report.line(&entry.resource_id));
         let artifacts = map::convert_scene(
             tools.godot().map_err(|error| error.to_string())?,
             &mut plan,
             context.namespace,
-            &paths.staging_root(),
+            &context.paths.staging_root(),
         )
         .map_err(|error| error.to_string())?;
         let diagnostics = wire::to_value(&plan.diagnostics).map_err(|error| error.to_string())?;
+        let mut intermediates = artifacts.intermediates;
+        intermediates.push(DeliveredFile {
+            relative: OPTIMIZATION_JOURNAL.to_string(),
+            bytes: wire::stable_json(&report).map_err(|error| error.to_string())?,
+        });
         Ok(Converted {
             files: artifacts.files,
-            intermediates: artifacts.intermediates,
+            intermediates,
             diagnostics,
         })
     }

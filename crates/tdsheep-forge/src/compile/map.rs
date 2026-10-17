@@ -376,6 +376,52 @@ pub struct MapDiagnostics {
     pub fps: f64,
     /// Every catalog key that resolves to this resource.
     pub catalog_keys: Vec<String>,
+    /// What the size passes measured, when the plan was optimized.
+    #[serde(default)]
+    pub optimization: Option<MapOptimization>,
+}
+
+/// What the map size passes measured for one resource.
+///
+/// The chain's rows are recorded here so a reader of the delivered manifest sees
+/// which passes ran, what they changed and what the engine measured before and
+/// after them. The detailed per-asset decisions are the build's own journal,
+/// published as a readable intermediate.
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct MapOptimization {
+    /// Revision of the recorded pass behavior.
+    pub version: u32,
+    /// The gate values candidates were accepted with.
+    pub gates: crate::optimize::measure::Gates,
+    /// The maximum zoom the gates preserve fidelity for.
+    pub max_zoom: f64,
+    /// One row per pass that ran, in the recorded order.
+    pub passes: Vec<MapOptimizationPass>,
+    /// Imported texture bytes before the passes ran.
+    pub imported_texture_bytes_before: u64,
+    /// Imported texture bytes the passes delivered.
+    pub imported_texture_bytes_after: u64,
+    /// RGBA texture bytes before the passes ran.
+    pub estimated_image_bytes_before: u64,
+    /// RGBA texture bytes the passes delivered.
+    pub estimated_image_bytes_after: u64,
+}
+
+/// What one map size pass measured.
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct MapOptimizationPass {
+    /// The pass's recorded name.
+    pub pass: String,
+    /// How many assets the pass rewrote or removed.
+    pub changed_assets: u64,
+    /// How many candidates the pass accepted.
+    pub accepted: u64,
+    /// How many candidates the pass rejected.
+    pub rejected: u64,
+    /// Imported texture bytes after the pass.
+    pub imported_texture_bytes: u64,
+    /// RGBA texture bytes after the pass.
+    pub estimated_image_bytes: u64,
 }
 
 /// Compiles one map export into a scene plan.
@@ -1539,6 +1585,7 @@ impl<'a> Compiler<'a> {
             character_id: root.get(),
             fps: self.document.header.frame_rate.as_f64(),
             catalog_keys: self.keys.to_vec(),
+            optimization: None,
         }
     }
 }
@@ -1715,7 +1762,10 @@ fn least_common_multiple(left: u64, right: u64) -> Option<u64> {
 }
 
 /// Returns the short content digest an asset key is built from.
-fn digest(svg: &str) -> String {
+///
+/// The size passes rewrite an asset's markup and rebuild its key with this
+/// function, so an optimized asset is addressed exactly like a compiled one.
+pub(crate) fn digest(svg: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(svg.as_bytes());
     let bytes = hasher.finalize();
@@ -1912,6 +1962,10 @@ impl<'a> Manifest<'a> {
             "fps": wire::number(wire::round_decimal(diagnostics.fps)),
             "omitted_bounds_guide_count": diagnostics.omitted_bounds_guide_count,
             "omitted_text_placement_count": diagnostics.omitted_text_placement_count,
+            // The size passes' rows are part of what a reader has to be able to
+            // audit: which pass ran, what it changed and what the engine
+            // measured before and after it.
+            "optimization": &diagnostics.optimization,
             "png_bytes": diagnostics.png_bytes,
             "rasterizer": diagnostics.rasterizer,
             "scene_node_count": diagnostics.scene_node_count,

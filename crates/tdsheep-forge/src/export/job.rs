@@ -23,8 +23,10 @@ use crate::compile::map::MapDiagnostics;
 ///
 /// The engine side rejects a job it was not built for, so a stale extension
 /// library fails with a message that names the build recipe instead of
-/// reading the job wrongly.
-pub const CONTRACT_VERSION: u32 = 1;
+/// reading the job wrongly. Revision 2 adds the size passes' diagnostics to
+/// the job a scene is built from; a library that speaks revision 1 would read
+/// the job but not the measurements it carries.
+pub const CONTRACT_VERSION: u32 = 2;
 
 /// Everything one scene export needs.
 ///
