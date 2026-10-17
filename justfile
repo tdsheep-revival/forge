@@ -23,4 +23,12 @@ test:
 build:
     cargo build --workspace --locked
 
+# The reference oracle: renders one authored pose through Ruffle's player and
+# compares renders. It is tooling, never a delivery step; see docs/ruffle.md.
+oracle-capture +args:
+    cargo run --release --locked -p framewright-reference -- capture {{args}}
+
+oracle-compare +args:
+    cargo run --release --locked -p framewright-reference -- compare {{args}}
+
 check: fmt-check lint typos test

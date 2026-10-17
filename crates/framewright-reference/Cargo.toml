@@ -1,0 +1,32 @@
+[package]
+name = "framewright-reference"
+description = "Reference render oracle: draws one authored SWF pose with Ruffle's player stack"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "framewright_reference"
+path = "src/lib.rs"
+
+[[bin]]
+name = "framewright-reference"
+path = "src/main.rs"
+
+[dependencies]
+futures.workspace = true
+png.workspace = true
+ruffle_core.workspace = true
+ruffle_render_wgpu.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+swf.workspace = true
+
+[dev-dependencies]
+# The synthetic source builders live behind `framewright`'s `fixtures` feature.
+framewright = { path = "../framewright", features = ["fixtures"] }
+
+[lints]
+workspace = true

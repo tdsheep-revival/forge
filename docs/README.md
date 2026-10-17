@@ -19,6 +19,14 @@
   conversion, reproducibility, playground checks, and the downstream wheel and
   clean-project smoke test.
 
+## Rust workspace
+
+The Rust implementation is built alongside the Python pipeline, which remains
+the production path until the cutover commit.
+
+- [ruffle.md](ruffle.md) — the pinned Ruffle revision, the adaptation boundary,
+  and the reference render oracle.
+
 ## Runtime
 
 - [runtime.md](runtime.md) — `SymbolCharacter2D` and `MapScene2D`, the

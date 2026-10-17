@@ -543,6 +543,16 @@ impl TagList {
         self.push(TAG_FRAME_LABEL, &body)
     }
 
+    /// Appends a `SymbolClass` export for a character.
+    pub fn export(&mut self, character: u16, name: &str) -> &mut Self {
+        let mut body = Vec::new();
+        body.extend_from_slice(&1u16.to_le_bytes());
+        body.extend_from_slice(&character.to_le_bytes());
+        body.extend_from_slice(name.as_bytes());
+        body.push(0);
+        self.push(TAG_SYMBOL_CLASS, &body)
+    }
+
     /// Appends a `DoABC2` tag carrying an ABC payload.
     pub fn do_abc(&mut self, bytes: &[u8]) -> &mut Self {
         let mut body = Vec::new();
@@ -741,6 +751,7 @@ const TAG_DEFINE_MORPH_SHAPE: u16 = 46;
 const TAG_DEFINE_MORPH_SHAPE_2: u16 = 84;
 const TAG_PLACE_OBJECT_3: u16 = 70;
 const TAG_DO_ABC_2: u16 = 82;
+const TAG_SYMBOL_CLASS: u16 = 76;
 const TAG_DEFINE_SHAPE4: u16 = 83;
 
 const PLACE2_MOVE: u8 = 1 << 0;

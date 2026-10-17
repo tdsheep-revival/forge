@@ -65,6 +65,10 @@ pipeline, which stays the production path until the cutover commit.
   bodies with deterministic identities, and `core` holds the owned model
   types. The crate's `fixtures` feature adds synthetic SWF builders for tests;
   it is enabled through a dev-dependency, never by default.
+- `framewright-reference` is the reference render oracle: it draws one authored
+  pose through Ruffle's player stack and measures the difference between two
+  renders. It is a dependency of nothing, so no delivered artifact links the
+  player, and `docs/ruffle.md` records its workflow and requirements.
 
 ## Assets and outputs
 
