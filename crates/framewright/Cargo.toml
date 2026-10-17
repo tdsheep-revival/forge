@@ -16,6 +16,7 @@ fixtures = []
 [dependencies]
 flate2.workspace = true
 indexmap.workspace = true
+ruffle_render.workspace = true
 swf.workspace = true
 thiserror.workspace = true
 

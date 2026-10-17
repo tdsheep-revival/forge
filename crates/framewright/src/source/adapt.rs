@@ -6,13 +6,13 @@
 //! and 8-bit addition conventions.
 
 use swf::{
-    ColorTransform as SwfColorTransform, Fixed8, Matrix as SwfMatrix, Rectangle as SwfRectangle,
-    SwfStr, Twips,
+    ColorTransform as SwfColorTransform, Fixed8, Matrix as SwfMatrix, Point as SwfPoint,
+    Rectangle as SwfRectangle, SwfStr, Twips,
 };
 
 use super::BlendMode;
 use crate::core::color::{Color, ColorTransform};
-use crate::core::geometry::{FrameRate, Matrix, Rect};
+use crate::core::geometry::{FrameRate, Matrix, Point, Rect};
 
 /// Convertible scalars from the source's fixed-point encoding.
 const FIXED8_DENOMINATOR: u32 = 256;
@@ -27,6 +27,11 @@ pub(crate) fn rect(source: &SwfRectangle<Twips>) -> Rect {
         pixels(source.x_max),
         pixels(source.y_max),
     )
+}
+
+/// Converts a source point in twips.
+pub(crate) fn point(source: SwfPoint<Twips>) -> Point {
+    Point::new(pixels(source.x), pixels(source.y))
 }
 
 /// Converts a source affine transform.

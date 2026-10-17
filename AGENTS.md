@@ -58,9 +58,12 @@ pipeline, which stays the production path until the cutover commit.
   `[workspace.dependencies]` entry plus the member entry that inherits it.
   Crate descriptions, versions and lint configuration are workspace-inherited.
 - `framewright` owns the reusable source work: `source` frames FWS/CWS inputs
-  strictly and adapts them through the pinned Ruffle decoders, and `core` holds
-  the owned model types. The crate's `fixtures` feature adds synthetic SWF
-  builders for tests; it is enabled through a dev-dependency, never by default.
+  strictly and adapts them through the pinned Ruffle decoders, `shape` distils
+  decoded shapes into ordered drawing paths through the pinned rendering crate
+  (fills then strokes within a layer, layers in draw order, every style
+  property carried through or rejected), and `core` holds the owned model
+  types. The crate's `fixtures` feature adds synthetic SWF builders for tests;
+  it is enabled through a dev-dependency, never by default.
 
 ## Assets and outputs
 

@@ -14,7 +14,7 @@ mod frame;
 
 pub use document::{
     AbcBody, Bitmap, BitmapStorage, Definition, DisplayRecord, Document, Filter, Font, Frame,
-    Header, LosslessFormat, Placement, PlacementUpdate, Shape, Sprite, Text, Timeline,
+    Header, LosslessFormat, Placement, PlacementUpdate, Sprite, Text, Timeline,
 };
 pub use error::Error;
 

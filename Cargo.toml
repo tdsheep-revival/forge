@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 flate2 = "1.0"
 indexmap = "2"
+ruffle_render = { git = "https://github.com/ruffle-rs/ruffle", rev = "387ea68a46891b28e1579bc53725263396b4be38" }
 swf = { git = "https://github.com/ruffle-rs/ruffle", rev = "387ea68a46891b28e1579bc53725263396b4be38", default-features = false, features = ["flate2"] }
 thiserror = "2.0"
 

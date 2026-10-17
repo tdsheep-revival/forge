@@ -11,6 +11,7 @@
 //! reachable feature the model cannot represent.
 
 pub mod core;
+pub mod shape;
 pub mod source;
 
 #[cfg(feature = "fixtures")]

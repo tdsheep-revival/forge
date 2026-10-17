@@ -11,6 +11,7 @@ use super::{BlendMode, Compression, Error, adapt, frame};
 use crate::core::color::{Color, ColorTransform};
 use crate::core::geometry::{FrameRate, Matrix, Rect};
 use crate::core::ids::{CharacterId, Depth, FrameIndex};
+use crate::shape::Shape;
 
 /// The header of a decoded document.
 #[derive(Clone, Debug, PartialEq)]
@@ -241,15 +242,6 @@ pub enum Definition {
     Font(Font),
 }
 
-/// A vector shape definition.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Shape {
-    /// Library character id.
-    pub id: CharacterId,
-    /// Shape bounds in user units.
-    pub bounds: Rect,
-}
-
 /// A sprite definition.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sprite {
@@ -415,14 +407,8 @@ impl<'a> Loader<'a> {
             match tag {
                 Tag::SetBackgroundColor(color) => self.background = Some(adapt::color(*color)),
                 Tag::DefineShape(shape) => {
-                    reject_shape_content(shape)?;
-                    self.definitions.insert(
-                        CharacterId::new(shape.id),
-                        Definition::Shape(Shape {
-                            id: CharacterId::new(shape.id),
-                            bounds: adapt::rect(&shape.shape_bounds),
-                        }),
-                    );
+                    let shape = Shape::from_swf(shape)?;
+                    self.definitions.insert(shape.id, Definition::Shape(shape));
                 }
                 Tag::DefineSprite(sprite) => {
                     let id = CharacterId::new(sprite.id);
@@ -806,28 +792,6 @@ fn filter(source: &swf::Filter) -> Result<Filter, Error> {
             ));
         }
     })
-}
-
-/// Rejects shape content the vector-only model cannot represent.
-fn reject_shape_content(shape: &swf::Shape) -> Result<(), Error> {
-    let character = CharacterId::new(shape.id);
-    let styles = shape.styles.fill_styles.iter().chain(
-        shape
-            .styles
-            .line_styles
-            .iter()
-            .map(swf::LineStyle::fill_style),
-    );
-    for style in styles {
-        if let swf::FillStyle::Bitmap { id, .. } = style {
-            return Err(Error::unsupported(
-                format!("bitmap fill style (bitmap character {id})"),
-                Some(character),
-                None,
-            ));
-        }
-    }
-    Ok(())
 }
 
 /// Rejects the tags a document cannot adapt, and ignores the tags that carry

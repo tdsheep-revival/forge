@@ -293,12 +293,23 @@ pub struct Layer {
 pub struct Drawing {
     /// Drawing layers in source order.
     pub layers: Vec<Layer>,
+    /// Whether the shape asks for the non-zero winding rule.
+    pub nonzero_winding: bool,
 }
 
 impl Drawing {
     /// Creates a drawing from its layers.
     pub fn new(layers: Vec<Layer>) -> Self {
-        Self { layers }
+        Self {
+            layers,
+            nonzero_winding: false,
+        }
+    }
+
+    /// Switches the drawing to the non-zero winding rule.
+    pub fn with_nonzero_winding(mut self) -> Self {
+        self.nonzero_winding = true;
+        self
     }
 
     /// Creates a drawing with one solid-filled rectangle.
@@ -314,6 +325,7 @@ impl Drawing {
         };
         Self {
             layers: vec![layer],
+            nonzero_winding: false,
         }
     }
 
@@ -930,7 +942,8 @@ fn encode_shape(id: u16, drawing: &Drawing) -> Vec<u8> {
     writer.u16(id);
     write_rect(&mut writer, bounds);
     write_rect(&mut writer, bounds);
-    writer.u8(0); // No scaling strokes, even-odd fill rule.
+    // No scaling-stroke flags; the winding rule is the drawing's own.
+    writer.u8(if drawing.nonzero_winding { 0b100 } else { 0 });
     encode_shape_body(&mut writer, drawing);
     writer.finish()
 }
@@ -1154,12 +1167,14 @@ fn write_layer_records(writer: &mut BitWriter, layer: &Layer, fill_bits: u8, lin
                     cursor = (twips(x), twips(y));
                 }
                 PathOp::Curve { cx, cy, x, y } => {
+                    // The source stores the control delta relative to the pen
+                    // and the anchor delta relative to the control point.
                     write_curve(
                         writer,
                         twips(cx) - cursor.0,
                         twips(cy) - cursor.1,
-                        twips(x) - cursor.0,
-                        twips(y) - cursor.1,
+                        twips(x) - twips(cx),
+                        twips(y) - twips(cy),
                     );
                     cursor = (twips(x), twips(y));
                 }
@@ -1174,12 +1189,13 @@ fn write_edge(writer: &mut BitWriter, delta_x: i32, delta_y: i32) {
     writer.bit(true);
     writer.bit(true);
     writer.push_bits(u32::from(bits - 2), 4);
-    writer.bit(false); // Not axis aligned.
+    writer.bit(true); // General line: both deltas are present.
     writer.signed(delta_x, bits);
     writer.signed(delta_y, bits);
 }
 
-/// Writes a quadratic curve relative to the pen.
+/// Writes a quadratic curve: the control point relative to the pen, the anchor
+/// relative to the control point.
 fn write_curve(
     writer: &mut BitWriter,
     control_x: i32,
