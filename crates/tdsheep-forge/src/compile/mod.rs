@@ -14,7 +14,7 @@ use framewright::core::color::ColorTransform;
 use framewright::core::geometry::{FrameRate, Matrix, Rect};
 use framewright::core::ids::{CharacterId, FrameIndex};
 use framewright::timeline::RootTransform;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::atlas::{AtlasAsset, AtlasPage};
@@ -138,8 +138,9 @@ impl MonsterPlan {
 /// What one resource contributes to the delivered catalog.
 ///
 /// The field names are the delivered package's, and the catalog stores them
-/// verbatim beside the package path.
-#[derive(Clone, Debug, Serialize)]
+/// verbatim beside the package path. A conversion record stores them too, so a
+/// reused resource can feed the catalog the diagnostics its first build measured.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Diagnostics {
     /// Export the resource was compiled from.
     pub export: String,

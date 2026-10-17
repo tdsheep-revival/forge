@@ -18,6 +18,9 @@
 //! Publication is staged. A resource that fails leaves the previously delivered
 //! bundle in place, records its failure under `intermediate/failures/`, and the
 //! run continues with every other resource before reporting a nonzero exit.
+//!
+//! Every conversion records what it was made from in [`build::provenance`], so a
+//! later build reuses the resources whose inputs, compiler and delivered bytes are
 
 pub mod atlas;
 pub mod build;

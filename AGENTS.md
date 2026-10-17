@@ -81,6 +81,14 @@ pipeline, which stays the production path until the cutover commit.
   and leaves the previously delivered bundle and its catalog entry untouched.
   The delivered runtime scripts and shaders are embedded with `include_bytes!`,
   so they are never authored by this crate.
+- The Rust conversion records its provenance under `intermediate/records/`: the
+  canonical fingerprints a conversion was made from, the consumed input bytes,
+  the delivered files with their hashes and the toolchain it ran with. A later
+  build reuses a resource only while those fingerprints match and every recorded
+  delivered file still matches its hash, which is what makes a repeat build
+  cheap; `--force` converts regardless and `--only` merges into the recorded
+  ownership instead of replacing it. `intermediate/owned.json` is the only list
+  of files a cleanup may delete.
 
 ## Assets and outputs
 

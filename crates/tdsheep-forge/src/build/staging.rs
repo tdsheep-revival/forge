@@ -5,6 +5,7 @@
 //! either skips a file that is already there with the same bytes or replaces it
 //! through a temporary in the same directory.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{fs, io};
@@ -73,4 +74,45 @@ pub fn unique_suffix() -> String {
         std::process::id(),
         COUNTER.fetch_add(1, Ordering::Relaxed)
     )
+}
+
+/// Removes exactly the given converter-owned files, then prunes empty directories.
+///
+/// Nothing else is ever deleted: a file the ledger does not name belongs to
+/// somebody else, so a hand-written scene, a tracked placeholder and Godot's
+/// `.import` sidecars all survive a cleanup. Directories are pruned deepest first,
+/// so a directory that only became empty because its own child was pruned is
+/// pruned too; the root itself is never removed.
+pub fn remove_owned(root: &Path, relative_paths: &BTreeSet<String>) -> io::Result<Vec<String>> {
+    let mut removed = Vec::new();
+    let mut directories: BTreeSet<PathBuf> = BTreeSet::new();
+    for relative in relative_paths {
+        let path = root.join(relative);
+        if path.is_file() {
+            fs::remove_file(&path)?;
+            removed.push(relative.clone());
+        }
+        for ancestor in path.ancestors().skip(1) {
+            if ancestor == root {
+                break;
+            }
+            directories.insert(ancestor.to_path_buf());
+        }
+    }
+
+    let mut deepest_first: Vec<PathBuf> = directories.into_iter().collect();
+    deepest_first.sort_by_key(|directory| std::cmp::Reverse(directory.components().count()));
+    for directory in deepest_first {
+        if directory == root || !directory.is_dir() {
+            continue;
+        }
+        match fs::remove_dir(&directory) {
+            Ok(()) => {}
+            // A directory that still holds a file the ledger does not own is left
+            // exactly as it is.
+            Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(removed)
 }

@@ -23,8 +23,8 @@ enum Invocation {
 
 /// Runs the tool and returns its exit code.
 ///
-/// Exit codes: 0 for a build that converted everything, 1 when a resource
-/// failed, 2 for a usage or manifest error.
+/// Exit codes: 0 for a build that converted or reused everything, 1 when a
+/// resource failed, 2 for a usage or manifest error.
 pub fn run<I: IntoIterator<Item = String>>(args: I) -> i32 {
     let mut args = args.into_iter();
     let program = args.next().unwrap_or_else(|| "tdsheep-forge".to_string());
@@ -86,6 +86,7 @@ fn parse(arguments: &[String]) -> Result<Invocation, String> {
             "--delivery-dir" => paths.delivery = PathBuf::from(value()?),
             "--intermediate-dir" => paths.intermediate = PathBuf::from(value()?),
             "--only" => options.only.push(value()?),
+            "--force" => options.force = true,
             "--debug-json" => options.debug_json = true,
             "--sprite-fps" => sprite_fps.push(value()?),
             "--profile" => {
@@ -110,18 +111,21 @@ fn parse(arguments: &[String]) -> Result<Invocation, String> {
     let command = positionals
         .next()
         .ok_or_else(|| "a command is required".to_string())?;
-    if command != "build" {
-        return Err(format!("unrecognized command '{command}'"));
+    match command.as_str() {
+        "build" => {
+            let kind = positionals
+                .next()
+                .ok_or_else(|| "build requires a resource kind".to_string())?;
+            if let Some(extra) = positionals.next() {
+                return Err(format!("unrecognized argument '{extra}'"));
+            }
+            options.kind = BuildKind::parse(&kind).ok_or_else(|| {
+                format!("unrecognized resource kind '{kind}'; expected monsters or all")
+            })?;
+            Ok(Invocation::Build(paths, options))
+        }
+        other => Err(format!("unrecognized command '{other}'")),
     }
-    let kind = positionals
-        .next()
-        .ok_or_else(|| "build requires a resource kind".to_string())?;
-    if let Some(extra) = positionals.next() {
-        return Err(format!("unrecognized argument '{extra}'"));
-    }
-    options.kind = BuildKind::parse(&kind)
-        .ok_or_else(|| format!("unrecognized resource kind '{kind}'; expected monsters or all"))?;
-    Ok(Invocation::Build(paths, options))
 }
 
 /// Groups `RESOURCE:CHARACTER_ID=FPS` overrides by resource.
@@ -162,9 +166,11 @@ fn usage(program: &str) -> String {
          \x20 --manifest <FILE>         sys_config.json to read (default: inputs/sys_config.json)\n\
          \x20 --delivery-dir <DIR>      directory receiving the framewright/ tree\n\
          \x20                             (default: outputs/delivered)\n\
-         \x20 --intermediate-dir <DIR>  directory for readable exports and failures\n\
+         \x20 --intermediate-dir <DIR>  directory for readable exports, records and failures\n\
          \x20                             (default: outputs/intermediate)\n\
          \x20 --only <RESOURCE_OR_KEY>  convert only this resource or catalog key; repeatable\n\
+         \x20 --force                   convert every selected resource even when its record\n\
+         \x20                             still matches\n\
          \x20 --debug-json              also write the readable animation_debug.json\n\
          \x20 --sprite-fps <RESOURCE:CHARACTER_ID=FPS>\n\
          \x20                             nested clip rate for one resource; repeatable\n\

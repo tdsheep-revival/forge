@@ -16,6 +16,11 @@ sha2.workspace = true
 thiserror.workspace = true
 zip.workspace = true
 
+[build-dependencies]
+# The compiler identity is a digest, so the build script hashes the lock file,
+# the resolved crate versions and `rustc -vV` with the same digest the crate uses.
+sha2.workspace = true
+
 [dev-dependencies]
 # The synthetic SWF builders live behind `framewright`'s non-default `fixtures`
 # feature, so the tests that need a source to convert enable it here.

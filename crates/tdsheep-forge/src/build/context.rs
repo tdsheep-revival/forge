@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use framewright::core::geometry::FrameRate;
 use framewright::core::ids::CharacterId;
 
+use super::fingerprint::Toolchain;
+
 /// Resolved build locations.
 #[derive(Clone, Debug)]
 pub struct BuildPaths {
@@ -168,6 +170,8 @@ pub struct BuildOptions {
     pub kind: BuildKind,
     /// Resources or catalog keys to restrict the build to, in argument order.
     pub only: Vec<String>,
+    /// Whether to convert every selected resource even when its record matches.
+    pub force: bool,
     /// Whether to also write the readable animation data.
     pub debug_json: bool,
     /// The conversion profile.
@@ -181,6 +185,7 @@ impl Default for BuildOptions {
         Self {
             kind: BuildKind::All,
             only: Vec::new(),
+            force: false,
             debug_json: false,
             profile: Profile::Rendering,
             sprite_fps: BTreeMap::new(),
@@ -193,4 +198,23 @@ impl BuildOptions {
     pub fn overrides(&self, resource: &str) -> BTreeMap<CharacterId, FrameRate> {
         self.sprite_fps.get(resource).cloned().unwrap_or_default()
     }
+}
+
+/// Everything one build resolves once and every conversion reads.
+///
+/// The fingerprints are computed here rather than inside a recipe, so every
+/// recipe of a build shapes and consumes them the same way.
+pub struct BuildContext<'a> {
+    /// Resolved build locations.
+    pub paths: &'a BuildPaths,
+    /// The options this build runs with.
+    pub options: &'a BuildOptions,
+    /// The Godot resource namespace the delivery is rooted at.
+    pub namespace: &'static str,
+    /// Compiler identity of the running build.
+    pub compiler_identity: &'a str,
+    /// Fingerprint of the delivered runtime layer.
+    pub runtime_fingerprint: String,
+    /// The external tool versions this build probed.
+    pub toolchain: Toolchain,
 }
