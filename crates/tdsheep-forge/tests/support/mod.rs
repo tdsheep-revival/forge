@@ -10,7 +10,7 @@ use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-use framewright::fixtures::{Drawing, Movie, Rgba, TagList, Transform};
+use framewright::fixtures::{Drawing, FillSpec, Movie, Rgba, TagList, Transform};
 use serde_json::{Value, json};
 use tdsheep_forge::build::{self, BuildError, BuildKind, BuildOptions, BuildPaths, Recipe};
 
@@ -188,14 +188,51 @@ pub fn member_json(path: &Path, name: &str) -> Value {
 /// plan this returns. The source is synthesized, so no corpus asset is
 /// involved.
 pub fn background_map(export: &str) -> tdsheep_forge::compile::map::MapPlan {
+    map_plan(
+        export,
+        Drawing::solid_rect(Rgba::rgb(180, 60, 60), 4.0, 4.0, 160.0, 160.0),
+    )
+}
+
+/// Builds the plan of a map whose background draws two filled rectangles.
+///
+/// A Flash shape draws one fill style per region, so the two rectangles are two
+/// paths: `outline` is the small one, which the recorded area rule keeps a
+/// texture, and the big one behind it is one closed solid contour a geometry pass
+/// can draw as a polygon. The source is synthesized, so no corpus asset is
+/// involved.
+pub fn parted_map(export: &str, outline: [f32; 4]) -> tdsheep_forge::compile::map::MapPlan {
+    use framewright::fixtures::{Layer, SubPath, rectangle_ops};
+
+    let layer = Layer {
+        fills: vec![
+            FillSpec::Solid(Rgba::rgb(180, 60, 60)),
+            FillSpec::Solid(Rgba::rgb(20, 120, 60)),
+        ],
+        strokes: Vec::new(),
+        subpaths: vec![
+            SubPath {
+                fill: Some(1),
+                stroke: None,
+                ops: rectangle_ops(4.0, 4.0, 160.0, 160.0),
+            },
+            SubPath {
+                fill: Some(2),
+                stroke: None,
+                ops: rectangle_ops(outline[0], outline[1], outline[2], outline[3]),
+            },
+        ],
+    };
+    map_plan(export, Drawing::new(vec![layer]))
+}
+
+/// Compiles one synthetic map that draws `drawing` as its exported root shape.
+fn map_plan(export: &str, drawing: Drawing) -> tdsheep_forge::compile::map::MapPlan {
     use framewright::source::Document;
     use tdsheep_forge::compile::map::compile_map;
 
     let mut tags = TagList::new();
-    tags.shape(
-        1,
-        &Drawing::solid_rect(Rgba::rgb(180, 60, 60), 4.0, 4.0, 160.0, 160.0),
-    );
+    tags.shape(1, &drawing);
     let mut inner = TagList::new();
     inner.place(1, 1).show_frame();
     tags.sprite(50, 1, &inner);

@@ -27,8 +27,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use godot::builtin::{
-    GString, PackedInt32Array, PackedStringArray, Transform2D, VarArray, VarDictionary, Variant,
-    VariantType,
+    Color, GString, PackedInt32Array, PackedStringArray, PackedVector2Array, Transform2D, VarArray,
+    VarDictionary, Variant, VariantType, Vector2, real,
 };
 use godot::classes::resource_saver::SaverFlags;
 use godot::classes::{Node, PackedScene, ProjectSettings, ResourceSaver};
@@ -443,6 +443,26 @@ fn same_transform(actual: Transform2D, expected: Transform2D) -> bool {
         && column(actual.origin, expected.origin)
 }
 
+/// Whether a saved polygon outlines the points the job asked for.
+///
+/// A point is stored as two 32-bit floats, so the comparison allows the same
+/// tolerance per coordinate as the transform comparison does, and a saved
+/// outline of another length is a different polygon whatever the tolerances say.
+fn same_polygon(actual: &PackedVector2Array, expected: &[[f64; 2]]) -> bool {
+    if actual.len() != expected.len() {
+        return false;
+    }
+    expected.iter().enumerate().all(|(index, [x, y])| {
+        let Some(point) = actual.get(index) else {
+            return false;
+        };
+        let component = |actual: real, expected: f64| {
+            (actual - expected as real).abs() <= (1e-4 * expected.abs()) as real
+        };
+        component(point.x, *x) && component(point.y, *y)
+    })
+}
+
 /// Compares one saved node with the job node at `index`.
 fn compare_node(specs: &[NodeSpec], index: usize, node: &Gd<Node>, errors: &mut Vec<String>) {
     let spec = &specs[index];
@@ -509,6 +529,34 @@ fn compare_node(specs: &[NodeSpec], index: usize, node: &Gd<Node>, errors: &mut 
             ));
         }
     }
+    if let NodeSpec::Polygon2D { points, color, .. } = spec {
+        match node.get("polygon").try_to::<PackedVector2Array>() {
+            Ok(actual) if same_polygon(&actual, points) => {}
+            Ok(actual) => errors.push(format!(
+                "polygon `{name}` was saved with {} outline points where the job asks for {}",
+                actual.len(),
+                points.len()
+            )),
+            Err(error) => errors.push(format!(
+                "polygon `{name}` was saved without an outline: {error}"
+            )),
+        }
+        let expected = Color::from_rgba(
+            color[0] as real,
+            color[1] as real,
+            color[2] as real,
+            color[3] as real,
+        );
+        match node.get("color").try_to::<Color>() {
+            Ok(actual) if actual == expected => {}
+            Ok(actual) => errors.push(format!(
+                "polygon `{name}` was saved with the fill {actual} where the job asks for {expected}"
+            )),
+            Err(error) => errors.push(format!(
+                "polygon `{name}` was saved without a fill color: {error}"
+            )),
+        }
+    }
     for (key, scalar) in spec.properties() {
         let Some(meta) = key.strip_prefix("metadata/") else {
             continue;
@@ -533,6 +581,7 @@ fn class_name(spec: &NodeSpec) -> &'static str {
         NodeSpec::Node2D { .. } => "Node2D",
         NodeSpec::Sprite2D { .. } => "Sprite2D",
         NodeSpec::CanvasGroup { .. } => "CanvasGroup",
+        NodeSpec::Polygon2D { .. } => "Polygon2D",
     }
 }
 
@@ -544,7 +593,7 @@ fn class_name(spec: &NodeSpec) -> &'static str {
 fn expected_z(spec: &NodeSpec) -> i64 {
     let own = match spec {
         NodeSpec::Node2D { z, .. } => i64::from(*z),
-        NodeSpec::Sprite2D { .. } | NodeSpec::CanvasGroup { .. } => 0,
+        NodeSpec::Sprite2D { .. } | NodeSpec::CanvasGroup { .. } | NodeSpec::Polygon2D { .. } => 0,
     };
     match spec.properties().get("z_index") {
         Some(Scalar::Integer(value)) => *value,

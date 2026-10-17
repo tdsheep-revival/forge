@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 
 use super::{DeliveredFile, DeliveryError, namespace_path};
 use crate::build::staging::StagingDirectory;
-use crate::compile::map::{MapAssetFormat, MapPlan, PlanNode, readable_manifest};
+use crate::compile::map::{MapAssetFormat, MapPlan, PlanNode, PlanPart, readable_manifest};
 use crate::delivery::catalog::{CatalogRow, keeps_previous_entry};
 use crate::export::{
     AssetFormat, AssetSpec, Color, ExportError, ExportJob, GodotTools, NodeSpec, Scalar, Transform,
@@ -47,6 +47,10 @@ pub const ROOT_NAME: &str = "Map";
 pub const COMPOSITE_NAME: &str = "ColorComposite";
 /// Name of the sprite leaf that draws one asset.
 pub const SPRITE_NAME: &str = "Art";
+/// Name prefix of the native polygon a split node draws one part with.
+pub const FILL_NAME: &str = "Fill";
+/// Name prefix of the sprite a split node draws one texture part with.
+pub const DETAIL_NAME: &str = "Detail";
 
 /// Why a map package could not be assembled.
 #[derive(Debug, thiserror::Error)]
@@ -342,12 +346,85 @@ fn build_nodes(
         let own = nodes.len();
         index_of[index] = own;
         nodes.push(node_spec(node, Some(parent)));
-        if let Some(asset) = node.asset {
+        if !node.parts.is_empty() {
+            for (position, part) in node.parts.iter().enumerate() {
+                nodes.push(part_spec(node, own, position, part, assets)?);
+            }
+        } else if let Some(asset) = node.asset {
             let spec = &assets[asset].spec;
             nodes.push(sprite_spec(node, own, spec));
         }
     }
     Ok(nodes)
+}
+
+/// Builds the scene node that draws one part of a split node.
+///
+/// A polygon part becomes a native polygon in the node's own space, which is the
+/// space the sprite that drew the whole asset used as well. A texture part
+/// becomes a sprite drawn exactly like the sprite it replaced, so the parts
+/// together put the artwork where the one texture did: every part is placed from
+/// its own view rect and drawn at its own raster scale.
+fn part_spec(
+    node: &PlanNode,
+    parent: usize,
+    position: usize,
+    part: &PlanPart,
+    assets: &[MaterializedAsset],
+) -> Result<NodeSpec, MapError> {
+    match part {
+        PlanPart::Polygon { points, color } => {
+            let mut properties = IndexMap::new();
+            properties.insert(
+                "metadata/entity".to_string(),
+                Scalar::Text(node.entity.clone()),
+            );
+            properties.insert(
+                "metadata/authored_color".to_string(),
+                Scalar::NumberList(authored_color(node.color).to_vec()),
+            );
+            Ok(NodeSpec::Polygon2D {
+                name: format!("{FILL_NAME}{position}"),
+                parent,
+                points: points.clone(),
+                color: *color,
+                transform: Transform::identity(),
+                properties,
+            })
+        }
+        PlanPart::Asset { asset } => {
+            let spec = &assets
+                .get(*asset)
+                .ok_or_else(|| {
+                    MapError::Catalog(format!(
+                        "plan node {} draws asset {asset}, which the plan does not hold",
+                        node.id
+                    ))
+                })?
+                .spec;
+            let mut properties = IndexMap::new();
+            // The texture is drawn from its top-left corner, exactly like the
+            // sprite that drew the whole asset.
+            properties.insert("centered".to_string(), Scalar::Bool(false));
+            properties.insert(
+                "metadata/entity".to_string(),
+                Scalar::Text(node.entity.clone()),
+            );
+            properties.insert(
+                "metadata/authored_color".to_string(),
+                Scalar::NumberList(authored_color(node.color).to_vec()),
+            );
+            Ok(NodeSpec::Sprite2D {
+                name: format!("{DETAIL_NAME}{position}"),
+                parent,
+                texture: spec.path.clone(),
+                transform: sprite_transform(spec),
+                color: Color(authored_color(node.color)),
+                material: None,
+                properties,
+            })
+        }
+    }
 }
 
 /// Builds the scene node of one planned node.

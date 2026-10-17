@@ -16,12 +16,12 @@
 use std::collections::{HashMap, HashSet};
 
 use godot::builtin::{
-    GString, Rect2, Transform2D, VarArray, VarDictionary, Variant, VariantType, Vector2, Vector4,
-    real,
+    GString, PackedVector2Array, Rect2, Transform2D, VarArray, VarDictionary, Variant, VariantType,
+    Vector2, Vector4, real,
 };
 use godot::classes::{
-    CanvasGroup, Node, Node2D, Resource, ResourceLoader, Script, Shader, ShaderMaterial, Sprite2D,
-    Texture2D,
+    CanvasGroup, Node, Node2D, Polygon2D, Resource, ResourceLoader, Script, Shader, ShaderMaterial,
+    Sprite2D, Texture2D,
 };
 use godot::obj::EngineEnum as _;
 use godot::prelude::*;
@@ -112,6 +112,10 @@ fn create(spec: &NodeSpec, keys: &HashMap<&str, &str>, errors: &mut Vec<String>)
         set_material(&mut node, &name, material.as_ref(), errors);
         let declared = declared_properties(&node);
         set_properties(&mut node, &name, spec.properties(), &declared, errors);
+    } else if let NodeSpec::Polygon2D { points, color, .. } = spec {
+        set_polygon(&mut node, &name, points, *color, errors);
+        let declared = declared_properties(&node);
+        set_properties(&mut node, &name, spec.properties(), &declared, errors);
     } else {
         let declared = declared_properties(&node);
         set_properties(&mut node, &name, spec.properties(), &declared, errors);
@@ -126,6 +130,7 @@ fn allocate(spec: &NodeSpec) -> Gd<Node> {
         NodeSpec::Node2D { .. } => Node2D::new_alloc().upcast(),
         NodeSpec::Sprite2D { .. } => Sprite2D::new_alloc().upcast(),
         NodeSpec::CanvasGroup { .. } => CanvasGroup::new_alloc().upcast(),
+        NodeSpec::Polygon2D { .. } => Polygon2D::new_alloc().upcast(),
     }
 }
 
@@ -198,6 +203,46 @@ fn set_texture(
     }
     let value = texture.to_variant();
     verify(node, name, "texture", &value, errors);
+}
+
+/// Puts the outline and the fill of a native polygon on a polygon node.
+///
+/// The points are the job's own order, and the fill is the part's color.
+/// Antialiasing is on because a native polygon has no texture coverage of its
+/// own: what a texture would have antialiased at its edges, the engine has to
+/// antialias here, or a part that replaced a texture would draw a jagged edge
+/// where the texture drew a smooth one.
+fn set_polygon(
+    node: &mut Gd<Node>,
+    name: &str,
+    points: &[[f64; 2]],
+    color: [f64; 4],
+    errors: &mut Vec<String>,
+) {
+    let mut outline = PackedVector2Array::new();
+    for [x, y] in points {
+        outline.push(Vector2::new(*x as real, *y as real));
+    }
+    let fill = godot::builtin::Color::from_rgba(
+        color[0] as real,
+        color[1] as real,
+        color[2] as real,
+        color[3] as real,
+    );
+    let Ok(mut polygon) = node.clone().try_cast::<Polygon2D>() else {
+        errors.push(format!(
+            "polygon `{name}` is a {} and cannot carry an outline",
+            node.get_class()
+        ));
+        return;
+    };
+    polygon.set_polygon(&outline);
+    polygon.set_color(fill);
+    polygon.set_antialiased(true);
+    let value = outline.to_variant();
+    verify(node, name, "polygon", &value, errors);
+    let value = fill.to_variant();
+    verify(node, name, "color", &value, errors);
 }
 
 /// Builds the material a node carries and puts it on the node.

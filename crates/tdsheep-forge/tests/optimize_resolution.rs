@@ -317,6 +317,7 @@ fn the_engine_measures_every_candidate_and_keeps_only_what_passes() {
             "00-baseline",
             "01-unused-prune",
             "02-shared",
+            "03-geometry",
             "04-resolution",
             "05-crop"
         ]

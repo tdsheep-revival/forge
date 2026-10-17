@@ -204,6 +204,30 @@ pub struct MapAsset {
     pub effect_kind: Option<String>,
 }
 
+/// One ordered drawing part of a planned node.
+///
+/// A compiled node draws its artwork with one sprite. A size pass that proves
+/// the artwork is drawn better as several parts — a simple outline as native
+/// geometry, the rest as its own texture — replaces that one sprite with this
+/// ordered list, and the delivery builds one scene node per part in paint
+/// order. The parts of one node all live in that node's own space, which is
+/// where the compiled sprite places the asset it draws.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlanPart {
+    /// A filled polygon the scene draws as native geometry.
+    Polygon {
+        /// The polygon's points, in the node's own space, in order.
+        points: Vec<[f64; 2]>,
+        /// The fill color, straight RGBA in `0..=1`.
+        color: [f64; 4],
+    },
+    /// A texture, drawn from the node's own origin.
+    Asset {
+        /// Index of the asset in the plan's asset list.
+        asset: usize,
+    },
+}
+
 /// One node of the planned scene.
 ///
 /// `parent` indexes the plan's own node list and is always smaller than the
@@ -228,6 +252,12 @@ pub struct PlanNode {
     pub visible: bool,
     /// Index of the asset this node draws, when it draws one.
     pub asset: Option<usize>,
+    /// Ordered drawing parts, empty while the node draws its asset with one
+    /// sprite.
+    ///
+    /// A node a size pass split draws nothing on its own: its parts are what
+    /// the scene builds beneath it, so `asset` is `None` then.
+    pub parts: Vec<PlanPart>,
     /// World entity this node belongs to, empty for authored artwork.
     pub entity: String,
     /// Composed color transform, absent when it changes nothing.
@@ -244,6 +274,34 @@ pub struct PlanNode {
     pub filter_color: Option<ColorTransform>,
     /// Entity the filtered group belongs to.
     pub filter_entity: Option<String>,
+}
+
+impl PlanNode {
+    /// Returns every asset index the node draws, in paint order.
+    ///
+    /// A compiled node draws its own asset; a node a size pass split draws the
+    /// assets of its parts, in the order they are painted.
+    pub fn drawn_assets(&self) -> impl Iterator<Item = usize> + '_ {
+        self.asset
+            .into_iter()
+            .chain(self.parts.iter().filter_map(|part| match part {
+                PlanPart::Asset { asset } => Some(*asset),
+                PlanPart::Polygon { .. } => None,
+            }))
+    }
+
+    /// Returns how many drawing leaves the node becomes in the scene.
+    ///
+    /// A compiled node that draws an asset becomes one sprite; a node a size
+    /// pass split becomes one node per part, because a polygon is not a texture
+    /// and two parts cannot share one.
+    pub fn drawing_leaves(&self) -> usize {
+        if self.parts.is_empty() {
+            usize::from(self.asset.is_some())
+        } else {
+            self.parts.len()
+        }
+    }
 }
 
 /// Everything one map conversion delivers.
@@ -1443,6 +1501,7 @@ impl<'a> Compiler<'a> {
             y_sort: false,
             visible: true,
             asset: None,
+            parts: Vec::new(),
             entity: String::new(),
             color: None,
             entity_anchor: None,
@@ -1602,6 +1661,7 @@ fn layer_node(layer: &str, z: i32) -> PlanNode {
         y_sort: layer == "world",
         visible: true,
         asset: None,
+        parts: Vec::new(),
         entity: String::new(),
         color: None,
         entity_anchor: None,
@@ -1871,6 +1931,17 @@ impl<'a> Manifest<'a> {
             fields.insert(String::from("color"), color_json(node.color.as_ref()));
             fields.insert(String::from("entity"), Value::String(node.entity.clone()));
         }
+        if !node.parts.is_empty() {
+            // A node a size pass split draws no single asset; what it draws is
+            // its ordered parts, and the readable manifest says so instead of
+            // claiming the node draws nothing.
+            fields.insert(String::from("color"), color_json(node.color.as_ref()));
+            fields.insert(String::from("entity"), Value::String(node.entity.clone()));
+            fields.insert(
+                String::from("parts"),
+                Value::Array(node.parts.iter().map(|part| self.part(part)).collect()),
+            );
+        }
         if !node.source_path.is_empty() {
             fields.insert(
                 String::from("source_path"),
@@ -1912,6 +1983,24 @@ impl<'a> Manifest<'a> {
             fields.insert(String::from("filter_entity"), Value::String(entity.clone()));
         }
         Value::Object(fields)
+    }
+
+    /// Renders one drawing part of a node.
+    fn part(&self, part: &PlanPart) -> Value {
+        match part {
+            PlanPart::Polygon { points, color } => json!({
+                "kind": "polygon",
+                "points": points.len(),
+                "color": color
+                    .iter()
+                    .map(|channel| wire::number(wire::round6(*channel as f32)))
+                    .collect::<Vec<Value>>(),
+            }),
+            PlanPart::Asset { asset } => json!({
+                "kind": "asset",
+                "asset": self.plan.assets.get(*asset).map(|asset| asset.key.clone()),
+            }),
+        }
     }
 
     /// Renders one asset.

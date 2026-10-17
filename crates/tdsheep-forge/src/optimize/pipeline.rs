@@ -45,12 +45,13 @@ use super::measure::{
     MeasureTarget, MeasuredAsset,
 };
 use super::{
-    OPTIMIZATION_VERSION, OptimizeError, OptimizeOptions, PASS_CHAIN, crop, resolution, shared,
-    unused,
+    OPTIMIZATION_VERSION, OptimizeError, OptimizeOptions, PASS_CHAIN, crop, geometry, resolution,
+    shared, unused,
 };
 use crate::build::staging::StagingDirectory;
 use crate::compile::map::{
     MapAsset, MapAssetFormat, MapOptimization, MapOptimizationPass, MapPlan, PlanDefinition,
+    PlanNode,
 };
 use crate::delivery::map::{SYMBOLS_DIRECTORY, asset_spec};
 use crate::delivery::namespace_path;
@@ -69,7 +70,7 @@ const STAGES: [Option<PassFn>; PASS_CHAIN.len()] = [
     Some(baseline),
     Some(unused::prune),
     Some(shared::merge),
-    None,
+    Some(geometry::split),
     Some(resolution::reduce),
     Some(crop::crop),
     None,
@@ -238,6 +239,32 @@ pub enum Change {
         /// The asset's new view rect in the plan's space.
         view: [f64; 4],
     },
+    /// An asset's artwork became ordered native-geometry and texture parts.
+    Geometry {
+        /// The asset's delivered path before the split.
+        asset: String,
+        /// How many of the parts are native polygons.
+        polygons: u64,
+        /// How many of the parts are textures.
+        details: u64,
+        /// The measurement that accepted the candidate.
+        error: ImageError,
+        /// The worst magnified detail patch, when patches were sampled.
+        patches: Option<ImageError>,
+    },
+    /// A geometry candidate did not pass every recorded gate.
+    GeometryRejected {
+        /// The asset the candidate would have replaced.
+        asset: String,
+        /// How many of the parts were native polygons.
+        polygons: u64,
+        /// How many of the parts were textures.
+        details: u64,
+        /// The measurement that rejected it.
+        error: ImageError,
+        /// The worst magnified detail patch, when patches were sampled.
+        patches: Option<ImageError>,
+    },
     /// A candidate was built but not applied, and the asset was left alone.
     Refused {
         /// The asset's delivered path.
@@ -383,6 +410,15 @@ impl State<'_> {
         self.assets.get(path).map(|state| &state.facts)
     }
 
+    /// Returns the rasterizer the pipeline resolved, when it did.
+    ///
+    /// A pass that has to rasterize markup the delivery bakes uses the same tool
+    /// the delivery bakes assets with, so what one pass measures and what
+    /// another publishes are the same rendering.
+    pub(super) fn resvg(&self) -> Option<&Path> {
+        self.tools.resvg.as_deref()
+    }
+
     /// Returns what the engine measured for one asset, when it did.
     pub(super) fn measurement_of(&self, path: &str) -> Option<&MeasuredAsset> {
         self.assets
@@ -498,15 +534,17 @@ impl State<'_> {
             let animated = animated || node.timeline.is_some() || node.frame_variant.is_some();
             let filtered = filtered || node.color_filter.is_some();
             chain[index] = Some((layer.clone(), matrix, animated, filtered));
-            let Some(asset) = node.asset.and_then(|asset| self.plan.assets.get(asset)) else {
-                continue;
-            };
-            let path = self.path_of(asset);
-            let facts = fresh.entry(path).or_default();
-            facts.layers.insert(layer);
-            facts.max_scale = facts.max_scale.max(maximum_scale(&matrix));
-            facts.animated |= animated;
-            facts.filtered |= filtered;
+            for drawn in node.drawn_assets() {
+                let Some(asset) = self.plan.assets.get(drawn) else {
+                    continue;
+                };
+                let path = self.path_of(asset);
+                let facts = fresh.entry(path).or_default();
+                facts.layers.insert(layer.clone());
+                facts.max_scale = facts.max_scale.max(maximum_scale(&matrix));
+                facts.animated |= animated;
+                facts.filtered |= filtered;
+            }
         }
         for (path, facts) in fresh {
             match self.assets.get_mut(&path) {
@@ -691,6 +729,14 @@ impl State<'_> {
         self.plan.diagnostics.unique_png_count = (self.plan.assets.len() - svg_count) as u32;
         self.plan.diagnostics.svg_bytes = svg_bytes;
         self.plan.diagnostics.estimated_texture_bytes_rgba8 = texture_bytes;
+        // A split node draws more leaves than it did when it was compiled, and
+        // the leaves are what the scene spends draw calls and textures on.
+        self.plan.diagnostics.scene_sprite_count = self
+            .plan
+            .nodes
+            .iter()
+            .map(PlanNode::drawing_leaves)
+            .sum::<usize>() as u32;
     }
 }
 

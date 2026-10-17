@@ -25,8 +25,9 @@ use crate::compile::map::MapDiagnostics;
 /// library fails with a message that names the build recipe instead of
 /// reading the job wrongly. Revision 2 adds the size passes' diagnostics to
 /// the job a scene is built from; a library that speaks revision 1 would read
-/// the job but not the measurements it carries.
-pub const CONTRACT_VERSION: u32 = 2;
+/// the job but not the measurements it carries. Revision 3 adds native polygon
+/// nodes, which a library that speaks revision 2 cannot build at all.
+pub const CONTRACT_VERSION: u32 = 3;
 
 /// Everything one scene export needs.
 ///
@@ -109,6 +110,22 @@ pub enum NodeSpec {
         /// Engine properties and metadata the node carries.
         properties: IndexMap<String, Scalar>,
     },
+    /// A `Polygon2D` drawing one filled polygon as native geometry.
+    #[serde(rename = "polygon2d")]
+    Polygon2D {
+        /// Node name, unique among its siblings.
+        name: String,
+        /// Parent index.
+        parent: usize,
+        /// The polygon's points, in the node's own space, in order.
+        points: Vec<[f64; 2]>,
+        /// The fill color, straight RGBA in `0..=1`.
+        color: [f64; 4],
+        /// Local transform.
+        transform: Transform,
+        /// Engine properties and metadata the node carries.
+        properties: IndexMap<String, Scalar>,
+    },
 }
 
 impl NodeSpec {
@@ -117,7 +134,8 @@ impl NodeSpec {
         match self {
             Self::Node2D { name, .. }
             | Self::Sprite2D { name, .. }
-            | Self::CanvasGroup { name, .. } => name,
+            | Self::CanvasGroup { name, .. }
+            | Self::Polygon2D { name, .. } => name,
         }
     }
 
@@ -125,7 +143,9 @@ impl NodeSpec {
     pub fn parent(&self) -> Option<usize> {
         match self {
             Self::Node2D { parent, .. } => *parent,
-            Self::Sprite2D { parent, .. } | Self::CanvasGroup { parent, .. } => Some(*parent),
+            Self::Sprite2D { parent, .. }
+            | Self::CanvasGroup { parent, .. }
+            | Self::Polygon2D { parent, .. } => Some(*parent),
         }
     }
 
@@ -134,7 +154,8 @@ impl NodeSpec {
         match self {
             Self::Node2D { transform, .. }
             | Self::Sprite2D { transform, .. }
-            | Self::CanvasGroup { transform, .. } => *transform,
+            | Self::CanvasGroup { transform, .. }
+            | Self::Polygon2D { transform, .. } => *transform,
         }
     }
 
@@ -143,7 +164,8 @@ impl NodeSpec {
         match self {
             Self::Node2D { properties, .. }
             | Self::Sprite2D { properties, .. }
-            | Self::CanvasGroup { properties, .. } => properties,
+            | Self::CanvasGroup { properties, .. }
+            | Self::Polygon2D { properties, .. } => properties,
         }
     }
 }

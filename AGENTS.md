@@ -109,6 +109,17 @@ pipeline, which stays the production path until the cutover commit.
   Every pass that changes a texture compensates through the plan — the asset's
   raster scale and view rect are what the delivered sprite draws from — so a
   reduced or cropped asset lands exactly where the compiled one did.
+- `03-geometry` splits a `bg`/`mg` symbol into ordered parts: a path that is one
+  closed solid contour of moves, lines and quadratics — few enough commands,
+  enough area, few enough points and no self-intersection — becomes a native
+  polygon the scene draws with the job's `polygon2d` node, and every other path
+  stays a texture, with runs of raster paths kept as one part. A document with
+  raster parts is only offered when `resvg` is installed and the parts' covered
+  area stays below `0.85` of the asset's texels, and an offered candidate is
+  applied only when the engine's import of the assembled parts still passes
+  every recorded gate. A part is drawn in the node's own space, which is where
+  the sprite that drew the whole asset placed it, so a split lands exactly where
+  the one texture did.
 - The chain measures what it decides. `optimize::pipeline` stages assets into a
   throwaway project, the engine imports them, and `forge-godot`'s image class
   dumps each texture's pixels and coverage plane; `optimize::measure` holds the

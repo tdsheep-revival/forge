@@ -65,6 +65,7 @@
 //! decided them.
 
 pub mod crop;
+pub mod geometry;
 pub mod measure;
 pub mod pipeline;
 pub mod resolution;
@@ -114,8 +115,9 @@ pub const REFINEMENT_CHAIN: [&str; 6] = [
 ///
 /// The revision is part of the conversion options, so a build that changes a
 /// gate, a factor or a rule invalidates the artwork conversions it would
-/// otherwise reuse instead of delivering a mix of two rule sets.
-pub const OPTIMIZATION_VERSION: u32 = 1;
+/// otherwise reuse instead of delivering a mix of two rule sets. Revision 2
+/// adds `03-geometry` to the chain.
+pub const OPTIMIZATION_VERSION: u32 = 2;
 
 /// The density factors a reduction may choose from, smallest first.
 pub const DENSITY_FACTORS: [f64; 5] = [0.125, 0.25, 0.5, 0.75, 1.0];
@@ -146,6 +148,46 @@ pub const MINIMUM_DENSITY_AREA: u64 = 65_536;
 
 /// The namespace every generated document declares.
 pub const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
+
+/// The layers a geometry conversion applies to.
+///
+/// The two layers a density reduction also applies to, and for the same reason:
+/// their artwork is the broad backdrop of a map, which is what a few native
+/// polygons can carry.
+pub const GEOMETRY_LAYERS: [&str; 2] = ["bg", "mg"];
+
+/// The largest number of parts one document may be split into.
+pub const MAXIMUM_GEOMETRY_PARTS: usize = 12;
+
+/// The most commands a polygon candidate's outline may carry.
+pub const MAXIMUM_POLYGON_COMMANDS: usize = 48;
+
+/// The fewest points a polygon candidate may have.
+pub const MINIMUM_POLYGON_POINTS: usize = 3;
+
+/// The most points a polygon candidate may have.
+pub const MAXIMUM_POLYGON_POINTS: usize = 1024;
+
+/// The area below which a closed outline is not worth drawing as a polygon.
+pub const MINIMUM_POLYGON_AREA: f64 = 5_000.0;
+
+/// The share of its own view box a polygon candidate's outline must cover.
+pub const MINIMUM_POLYGON_SHARE: f64 = 0.04;
+
+/// The share of its own area a split's raster parts may keep.
+///
+/// A split duplicates the canvas: every part declares the view box of the
+/// document it came from, so a document split into two textures costs two
+/// canvases until the later crop pass removes the empty half of each. The share
+/// is what keeps that duplication worth doing: the raster parts have to cover
+/// less of the canvas than this for the split to be offered at all.
+pub const MAXIMUM_DETAIL_AREA: f64 = 0.85;
+
+/// The deviation a quadratic is flattened with, in plan units.
+pub const CURVE_TOLERANCE: f64 = 0.08;
+
+/// The most line segments one quadratic may be flattened into.
+pub const MAXIMUM_CURVE_SEGMENTS: usize = 512;
 
 /// Why one pass chain could not run.
 #[derive(Debug, thiserror::Error)]
@@ -223,6 +265,15 @@ impl OptimizeOptions {
                 "local_rmse": self.gates.local_rmse,
                 "p99": self.gates.p99,
                 "rmse": self.gates.rmse,
+            },
+            "geometry": {
+                "layers": GEOMETRY_LAYERS,
+                "maximum_detail_area": MAXIMUM_DETAIL_AREA,
+                "maximum_parts": MAXIMUM_GEOMETRY_PARTS,
+                "maximum_polygon_commands": MAXIMUM_POLYGON_COMMANDS,
+                "maximum_polygon_points": MAXIMUM_POLYGON_POINTS,
+                "minimum_polygon_area": MINIMUM_POLYGON_AREA,
+                "minimum_polygon_share": MINIMUM_POLYGON_SHARE,
             },
             "minimum_density": MINIMUM_DENSITY,
             "minimum_density_area": MINIMUM_DENSITY_AREA,
