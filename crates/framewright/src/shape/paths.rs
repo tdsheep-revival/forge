@@ -20,6 +20,7 @@ use crate::source::{Error, adapt};
 /// Distils one decoded source shape into ordered drawing paths.
 pub(super) fn from_swf(shape: &swf::Shape) -> Result<Shape, Error> {
     let character = CharacterId::new(shape.id);
+    check_style_indices(shape)?;
     let distilled = DistilledShape::from(shape);
     let mut paths = Vec::with_capacity(distilled.paths.len());
     for path in &distilled.paths {
@@ -49,6 +50,100 @@ pub(super) fn from_swf(shape: &swf::Shape) -> Result<Shape, Error> {
         paths,
         bounds: adapt::rect(&distilled.shape_bounds),
     })
+}
+
+/// Rejects a shape whose style references would leave the converter's lists.
+///
+/// The pinned converter keeps one pending path per style of the *current* layer
+/// and indexes that list with the active style id whenever it flushes a path.
+/// Two upstream behaviors are caught here instead of leaking out of the
+/// converter: it indexes its pending list without bounds when a stroke that was
+/// left active by an earlier layer is flushed against a later layer's shorter
+/// list (a panic), and it clamps a fill reference that is outside the current
+/// list to "no fill" (a silently dropped fill). Both fail here with the
+/// character the shape belongs to.
+fn check_style_indices(shape: &swf::Shape) -> Result<(), Error> {
+    let mut fills = shape.styles.fill_styles.len();
+    let mut lines = shape.styles.line_styles.len();
+    let mut fill_0 = Channel::default();
+    let mut fill_1 = Channel::default();
+    let mut line = Channel::default();
+
+    for record in &shape.shape {
+        let swf::ShapeRecord::StyleChange(change) = record else {
+            // Every drawn point joins the path of each active style, so the
+            // next flush of that style has something to index.
+            fill_0.dirty = true;
+            fill_1.dirty = true;
+            line.dirty = true;
+            continue;
+        };
+        if let Some(styles) = &change.new_styles {
+            // The converter flushes every channel before it swaps the lists, so
+            // a path drawn under the old lists is resolved against them, and
+            // nothing stays pending afterwards.
+            fill_0.dirty = false;
+            fill_1.dirty = false;
+            line.dirty = false;
+            fills = styles.fill_styles.len();
+            lines = styles.line_styles.len();
+        }
+        if let Some(index) = change.fill_style_0 {
+            fill_0.assign(index as usize, fills, shape.id, "fill")?;
+        }
+        if let Some(index) = change.fill_style_1 {
+            fill_1.assign(index as usize, fills, shape.id, "fill")?;
+        }
+        if let Some(index) = change.line_style {
+            // A line style is stored as given, so an out-of-range one fails on
+            // the next flush rather than at this record.
+            line.flush(lines, shape.id, "line")?;
+            line.index = index as usize;
+        }
+    }
+    fill_0.flush(fills, shape.id, "fill")?;
+    fill_1.flush(fills, shape.id, "fill")?;
+    line.flush(lines, shape.id, "line")
+}
+
+/// One active style id and whether a path is pending under it.
+#[derive(Default)]
+struct Channel {
+    index: usize,
+    dirty: bool,
+}
+
+impl Channel {
+    /// Records a style the converter would clamp to "no fill".
+    fn assign(&mut self, index: usize, styles: usize, id: u16, kind: &str) -> Result<(), Error> {
+        self.flush(styles, id, kind)?;
+        if index > styles {
+            return Err(Error::unsupported(
+                format!("a {kind} style reference {index} outside its layer's {styles} styles"),
+                Some(CharacterId::new(id)),
+                None,
+            ));
+        }
+        self.index = index;
+        self.dirty = false;
+        Ok(())
+    }
+
+    /// Fails when a pending path would be indexed out of the style list.
+    fn flush(&mut self, styles: usize, id: u16, kind: &str) -> Result<(), Error> {
+        if self.dirty && self.index > styles {
+            return Err(Error::unsupported(
+                format!(
+                    "a {kind} style reference {index} from an earlier layer, indexed against {styles} styles",
+                    index = self.index
+                ),
+                Some(CharacterId::new(id)),
+                None,
+            ));
+        }
+        self.dirty = false;
+        Ok(())
+    }
 }
 
 /// Converts one source fill style.

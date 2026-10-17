@@ -311,6 +311,38 @@ fn curves_keep_their_control_points() {
 }
 
 #[test]
+fn a_layer_that_drops_active_line_styles_is_rejected() {
+    // The pinned converter keeps one pending path per style of the current
+    // layer, so a new style list that no longer holds the active stroke would
+    // index past its list. That is rejected with the character, never a panic.
+    let drawing = Drawing::new(vec![
+        Layer {
+            fills: vec![FillSpec::Solid(Rgba::rgb(9, 9, 9))],
+            strokes: vec![StrokeSpec::new(1.0, Rgba::rgb(0, 0, 0))],
+            subpaths: vec![SubPath {
+                fill: None,
+                stroke: Some(1),
+                ops: vec![
+                    PathOp::Move { x: 0.0, y: 0.0 },
+                    PathOp::Line { x: 8.0, y: 0.0 },
+                ],
+            }],
+        },
+        Layer {
+            fills: vec![FillSpec::Solid(Rgba::rgb(1, 2, 3))],
+            strokes: Vec::new(),
+            subpaths: vec![filled_rect(0.0, 0.0, 4.0, 4.0)],
+        },
+    ]);
+    let mut tags = TagList::new();
+    tags.shape(5, &drawing).show_frame();
+    let error = Document::load(&Movie::new().tags(&tags).build_fws())
+        .expect_err("the style lists cannot resolve the active stroke");
+    assert!(error.to_string().contains("style reference"), "{error}");
+    assert!(error.to_string().contains("character 5"), "{error}");
+}
+
+#[test]
 fn bitmap_fills_are_explicitly_unsupported() {
     let drawing = Drawing::new(vec![Layer {
         fills: vec![FillSpec::Bitmap {
