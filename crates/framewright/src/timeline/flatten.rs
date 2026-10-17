@@ -192,16 +192,49 @@ impl<'a> Flattener<'a> {
         let mut actions = Vec::new();
         for declared in selection::action_ranges(self.document, clip)? {
             let range = declared.range;
-            let samples = sample_count(range, rate, sampling)?;
+            let looping = declared.action == "walk";
+            // A walk that ends in Animate's generated control frame has no pose
+            // of its own there: the frame only loops the clip, so it is not
+            // presented. The authored span is kept either way, because it is
+            // what the source declares.
+            let omitted = looping
+                && crate::script::terminal_walk_control(
+                    self.document,
+                    clip,
+                    range.end,
+                    range.start,
+                    &declared.source_label,
+                )?;
+            let presentable = FrameRange {
+                start: range.start,
+                end: if omitted {
+                    FrameIndex::new(range.end.get() - 1)
+                } else {
+                    range.end
+                },
+            };
+            if presentable.is_empty() {
+                return Err(Error::unsupported(
+                    format!(
+                        "an action without presentable frames ({} of character {clip})",
+                        declared.action
+                    ),
+                    Some(clip),
+                    Some(range.start),
+                ));
+            }
+            let samples = sample_count(presentable, rate, sampling)?;
             let mut steps = Vec::with_capacity(samples as usize);
             for sample in 0..samples {
-                steps.push(self.sample(clip, range, sample, rate, sampling)?);
+                steps.push(self.sample(clip, presentable, sample, rate, sampling)?);
             }
             actions.push(Action {
                 name: declared.action.clone(),
                 source_label: declared.source_label,
                 range,
-                looping: declared.action == "walk",
+                presentable,
+                looping,
+                terminal_control_omitted: omitted,
                 frame_rate: rate,
                 steps,
             });

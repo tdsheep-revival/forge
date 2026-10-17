@@ -102,10 +102,19 @@ pub struct Action {
     pub name: String,
     /// Authored label the action came from.
     pub source_label: String,
-    /// The action's frame span inside its directional clip.
+    /// The action's authored frame span inside its directional clip.
     pub range: FrameRange,
+    /// The frames the action presents, which is shorter than [`Action::range`]
+    /// when the span ends in Animate's generated control frame.
+    ///
+    /// The control frame is authored timeline bookkeeping: it carries no pose of
+    /// its own, so presenting it would hold the previous pose for one extra
+    /// tick.
+    pub presentable: FrameRange,
     /// Whether the action repeats: the runtime loops a walk and clamps a death.
     pub looping: bool,
+    /// Whether the action's span ended in the generated control frame.
+    pub terminal_control_omitted: bool,
     /// The rate the directional clip was authored at.
     pub frame_rate: FrameRate,
     /// The action's authored poses, one per sampled tick.

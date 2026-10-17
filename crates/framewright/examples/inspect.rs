@@ -2,9 +2,12 @@
 //!
 //! ```text
 //! cargo run -p framewright --example inspect -- <source.swf> [--shape <character>]
+//!     [--export <name>]
 //! ```
 //!
-//! `--shape` also lists one shape's ordered drawing operations.
+//! `--shape` also lists one shape's ordered drawing operations, and `--export`
+//! prints the bounds and the terminal walk control a symbol's authored script
+//! carries.
 //!
 //! Exits 0 after listing the header, definitions and timelines, 2 on a usage
 //! error, and 1 when the source is malformed or uses an unsupported feature.
@@ -14,10 +17,12 @@ use std::process::ExitCode;
 use framewright::core::ids::CharacterId;
 use framewright::shape::{Command, DrawPath, FillStyle, Gradient};
 use framewright::source::{Definition, Document, Timeline};
+use framewright::timeline::selection;
 
 fn main() -> ExitCode {
     let mut path = None;
     let mut shape = None;
+    let mut export = None;
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
@@ -25,6 +30,13 @@ fn main() -> ExitCode {
                 Some(Ok(character)) => shape = Some(CharacterId::new(character)),
                 _ => {
                     eprintln!("--shape needs a character id");
+                    return ExitCode::from(2);
+                }
+            },
+            "--export" => match arguments.next() {
+                Some(name) => export = Some(name),
+                None => {
+                    eprintln!("--export needs an export name");
                     return ExitCode::from(2);
                 }
             },
@@ -36,11 +48,11 @@ fn main() -> ExitCode {
         }
     }
     let Some(path) = path else {
-        eprintln!("usage: inspect <source.swf> [--shape <character>]");
+        eprintln!("usage: inspect <source.swf> [--shape <character>] [--export <name>]");
         return ExitCode::from(2);
     };
 
-    match inspect(&path, shape) {
+    match inspect(&path, shape, export.as_deref()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("{message}");
@@ -49,7 +61,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn inspect(path: &str, shape: Option<CharacterId>) -> Result<(), String> {
+fn inspect(path: &str, shape: Option<CharacterId>, export: Option<&str>) -> Result<(), String> {
     let bytes = std::fs::read(path).map_err(|error| format!("cannot read {path}: {error}"))?;
     let document = Document::load(&bytes).map_err(|error| format!("{path}: {error}"))?;
 
@@ -88,6 +100,10 @@ fn inspect(path: &str, shape: Option<CharacterId>) -> Result<(), String> {
                 return Err(format!("{path}: no definition for character {character}"));
             }
         }
+    }
+
+    if let Some(name) = export {
+        describe_export(&document, name)?;
     }
 
     println!("  timelines: {}", document.timelines.len());
@@ -195,6 +211,67 @@ fn describe_outline(commands: &[Command]) -> String {
         .filter(|command| matches!(command, Command::MoveTo(_)))
         .count();
     format!("{} commands in {subpaths} subpaths", commands.len())
+}
+
+/// Prints what an exported symbol's authored script records.
+fn describe_export(document: &Document, name: &str) -> Result<(), String> {
+    let character = document
+        .exports
+        .iter()
+        .find(|(export, _)| export.as_str() == name)
+        .map(|(_, character)| *character)
+        .ok_or_else(|| {
+            let available: Vec<&str> = document.exports.keys().map(String::as_str).collect();
+            format!("no exported symbol named {name:?}; exports: {available:?}")
+        })?;
+    println!("  export {name} -> {character}");
+    match framewright::script::root_bounds(document, character) {
+        Ok(Some(bounds)) => println!(
+            "    bounds {}x{} at ({}, {})",
+            bounds.width(),
+            bounds.height(),
+            bounds.x_min,
+            bounds.y_min
+        ),
+        Ok(None) => println!("    bounds: none recorded"),
+        Err(error) => println!("    bounds: {error}"),
+    }
+    for (label, clip) in walk_clips(document, character) {
+        let ranges = selection::action_ranges(document, clip)
+            .map_err(|error| format!("character {clip}: {error}"))?;
+        match ranges.iter().find(|range| range.action == "walk") {
+            Some(walk) => match framewright::script::terminal_walk_control(
+                document,
+                clip,
+                walk.range.end,
+                walk.range.start,
+                &walk.source_label,
+            ) {
+                Ok(control) => println!(
+                    "    direction {label} terminal walk control: {control} (clip {clip}, frame {})",
+                    walk.range.end.get()
+                ),
+                Err(error) => println!("    direction {label} terminal walk control: {error}"),
+            },
+            None => println!("    direction {label}: no walk action"),
+        }
+    }
+    Ok(())
+}
+
+/// Returns the animated clip each direction of an export selects.
+fn walk_clips(document: &Document, root: CharacterId) -> Vec<(String, CharacterId)> {
+    let Ok((selector, _)) = selection::find_selector(document, root) else {
+        return Vec::new();
+    };
+    selection::DIRECTION_LABELS
+        .iter()
+        .filter_map(|label| {
+            selection::direction_sprite(document, selector, label)
+                .ok()
+                .map(|(clip, _)| ((*label).to_string(), clip))
+        })
+        .collect()
 }
 
 fn describe_timeline(timeline: &Timeline) -> String {
