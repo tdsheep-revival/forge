@@ -172,6 +172,7 @@ fn a_fractional_factor_still_lands_the_artwork() {
     // and the sprite compensates for; the drawn size is the view size either way,
     // and the plan's own bounds do not move.
     let asset = MapAsset {
+        shared: false,
         key: String::from("fixture"),
         svg: String::from(
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"101\" height=\"51\" \

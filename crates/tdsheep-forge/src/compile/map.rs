@@ -224,6 +224,13 @@ pub struct MapAsset {
     pub key: String,
     /// The markup the artwork was drawn from.
     pub svg: String,
+    /// Whether this asset is published once for the whole corpus.
+    ///
+    /// Two maps that draw byte-identical artwork would otherwise each deliver
+    /// their own copy of it. The corpus sharing pass marks such an asset shared,
+    /// and the delivery publishes it once under `maps/shared/` while every map
+    /// that draws it records the same path as its dependency.
+    pub shared: bool,
     /// The stored raster, when a size pass replaced the artwork with pixels.
     pub raster: Option<Vec<u8>>,
     /// Bounds of the drawn artwork, in the plan's own space.
@@ -1542,6 +1549,7 @@ impl<'a> Compiler<'a> {
         let index = self.assets.len();
         self.assets_by_key.insert(key.clone(), index);
         self.assets.push(MapAsset {
+            shared: false,
             key,
             svg,
             raster: None,

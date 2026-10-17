@@ -253,6 +253,7 @@ fn candidate(
                 by_key.insert(key.clone(), slot);
                 bytes += u64::try_from(png.len()).unwrap_or(u64::MAX);
                 assets.push(MapAsset {
+                    shared: false,
                     key,
                     // A tile was never drawn from markup: it is a region of a
                     // texture another pass published.

@@ -182,6 +182,7 @@ fn a_crop_that_starts_inside_the_texture_moves_the_sprite_with_it() {
 #[test]
 fn a_document_that_is_not_the_generated_form_is_not_cropped() {
     let asset = MapAsset {
+        shared: false,
         key: String::from("fixture"),
         svg: String::from("<svg width=\"4\" height=\"4\"></svg>"),
         bounds: bounds(),

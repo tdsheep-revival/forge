@@ -35,6 +35,8 @@ pub const READABLE_SCENE_NAME: &str = "map.tscn";
 pub const READABLE_MANIFEST_NAME: &str = "map.json";
 /// Delivered subdirectory holding the symbols.
 pub const SYMBOLS_DIRECTORY: &str = "symbols";
+/// Directory holding artwork that every map drawing it shares.
+pub const SHARED_DIRECTORY: &str = "shared";
 /// Delivered name of the map catalog.
 pub const CATALOG_PATH: &str = "maps/catalog.json";
 /// Schema version of the delivered catalog.
@@ -100,7 +102,8 @@ pub fn convert_scene(
 ) -> Result<MapArtifacts, MapError> {
     let resource_dir = namespace_path(namespace, &["maps", &plan.resource])?;
     let asset_dir = format!("{resource_dir}/{SYMBOLS_DIRECTORY}");
-    let assets = materialize(plan, &asset_dir, tools)?;
+    let shared_dir = namespace_path(namespace, &["maps", SHARED_DIRECTORY])?;
+    let assets = materialize(plan, &asset_dir, &shared_dir, tools)?;
 
     let staging = StagingDirectory::create(staging_root, &format!("godot-{}", plan.resource))
         .map_err(|error| {
@@ -118,13 +121,24 @@ pub fn convert_scene(
         bytes: read_produced(&job, &report, &job.scene_path)?,
     });
     for asset in &assets {
-        files.push(DeliveredFile {
-            relative: format!(
+        // A shared asset's path is corpus-relative: the same file is delivered
+        // once and listed by every map that draws it.
+        let relative = if asset.shared {
+            format!(
+                "maps/{SHARED_DIRECTORY}/{}.{}",
+                asset.spec.key,
+                asset.spec.format.extension()
+            )
+        } else {
+            format!(
                 "maps/{}/{SYMBOLS_DIRECTORY}/{}.{}",
                 plan.resource,
                 asset.spec.key,
                 asset.spec.format.extension()
-            ),
+            )
+        };
+        files.push(DeliveredFile {
+            relative,
             bytes: asset.bytes.clone(),
         });
     }
@@ -155,6 +169,8 @@ struct MaterializedAsset {
     spec: AssetSpec,
     /// The bytes the delivery publishes.
     bytes: Vec<u8>,
+    /// Whether the corpus publishes this file once for every map drawing it.
+    shared: bool,
 }
 
 /// Builds the job asset one plan asset is delivered as.
@@ -197,13 +213,15 @@ pub fn asset_spec(asset: &crate::compile::map::MapAsset, path: &str) -> AssetSpe
 fn materialize(
     plan: &mut MapPlan,
     asset_dir: &str,
+    shared_dir: &str,
     tools: &GodotTools,
 ) -> Result<Vec<MaterializedAsset>, MapError> {
     let mut assets = Vec::with_capacity(plan.assets.len());
     let mut rasteriser: Option<String> = None;
     let mut png_bytes = 0_u64;
     for asset in &plan.assets {
-        let path = format!("{asset_dir}/{}.{}", asset.key, asset.format.extension());
+        let directory = if asset.shared { shared_dir } else { asset_dir };
+        let path = format!("{directory}/{}.{}", asset.key, asset.format.extension());
         let spec = asset_spec(asset, &path);
         // A baked asset is rendered with `resvg` whichever stage resolved its
         // bytes: the delivery itself publishes the bytes the size pass chain stored.
@@ -238,7 +256,11 @@ fn materialize(
                 }
             },
         };
-        assets.push(MaterializedAsset { spec, bytes });
+        assets.push(MaterializedAsset {
+            spec,
+            bytes,
+            shared: asset.shared,
+        });
     }
     plan.diagnostics.rasterizer = rasteriser;
     plan.diagnostics.png_bytes = png_bytes;

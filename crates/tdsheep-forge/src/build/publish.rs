@@ -71,20 +71,48 @@ pub fn publish_delivery(
 ) -> io::Result<Vec<String>> {
     let root = format!("{recipe}/{resource}");
     let prefix = format!("{root}/");
+    // Artwork the corpus shares lives outside a resource's own directory. Its
+    // declared home is `<recipe>/shared/`, and it is written straight into the
+    // delivery because more than one resource owns it; a second resource
+    // publishing the same path writes the same bytes, so publication is
+    // idempotent rather than exclusive.
+    let shared = format!("{recipe}/shared/");
     let bundle = StagingDirectory::create(staging_root, &format!("{recipe}-{resource}-bundle"))?;
     let mut delivered = Vec::with_capacity(files.len());
     for file in files {
-        let Some(relative) = file.relative.strip_prefix(&prefix) else {
+        if let Some(relative) = file.relative.strip_prefix(&prefix) {
+            let target = bundle.path().join(relative);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&target, &file.bytes)?;
+        } else if file.relative.starts_with(&shared) {
+            let target = delivery_root.join(&file.relative);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            match fs::read(&target) {
+                Ok(existing) if existing == file.bytes => {}
+                Ok(_) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!(
+                            "shared file '{}' was published with different bytes",
+                            file.relative
+                        ),
+                    ));
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    fs::write(&target, &file.bytes)?;
+                }
+                Err(error) => return Err(error),
+            }
+        } else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!("{root} delivers '{}' outside '{root}'", file.relative),
             ));
-        };
-        let target = bundle.path().join(relative);
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)?;
         }
-        fs::write(&target, &file.bytes)?;
         delivered.push(file.relative.clone());
     }
     publish_directory(bundle.path(), &delivery_root.join(&root))?;

@@ -137,6 +137,7 @@ impl RecipePlan for Maps {
             }
         }
         if !plans.is_empty() {
+            share_duplicate_assets(&mut plans);
             let optimization = optimization(context.options.profile);
             let mut compiled: Vec<&mut MapPlan> = plans.iter_mut().map(|(_, plan)| plan).collect();
             let reports = optimize::pipeline::run_batch(
@@ -181,6 +182,51 @@ impl RecipePlan for Maps {
         keep: Option<&BTreeSet<String>>,
     ) -> Result<Vec<u8>, DeliveryError> {
         map::render_catalog(context.namespace, rows, previous, keep)
+    }
+}
+
+/// Marks artwork that more than one map delivers with the same bytes.
+///
+/// Map artwork repeats across a corpus: the same bake, tile or symbol is drawn
+/// by several maps. Publishing a copy of it per map stores the same bytes many
+/// times, so an asset whose bytes another map already delivers is marked shared
+/// and the delivery publishes it once under `maps/shared/`, while every map that
+/// draws it lists that path as its own dependency.
+///
+/// The marking is a pure function of the compiled plans and their order, so a
+/// rebuild marks the same assets.
+fn share_duplicate_assets(plans: &mut [(usize, MapPlan)]) {
+    let mut first: std::collections::BTreeMap<(String, &'static str), usize> =
+        std::collections::BTreeMap::new();
+    for (position, (_, plan)) in plans.iter_mut().enumerate() {
+        for asset in &mut plan.assets {
+            let identity = (asset.key.clone(), asset.format.extension());
+            match first.get(&identity) {
+                Some(owner) if *owner != position => {
+                    asset.shared = true;
+                }
+                Some(_) => {}
+                None => {
+                    first.insert(identity, position);
+                }
+            }
+        }
+    }
+    // The first owner only learns that it shares when a later map marks it, so
+    // the marking pass above has to be followed by one that adopts the same
+    // identity wherever it appears.
+    let shared: std::collections::BTreeSet<(String, &'static str)> = plans
+        .iter()
+        .flat_map(|(_, plan)| plan.assets.iter())
+        .filter(|asset| asset.shared)
+        .map(|asset| (asset.key.clone(), asset.format.extension()))
+        .collect();
+    for (_, plan) in plans.iter_mut() {
+        for asset in &mut plan.assets {
+            if shared.contains(&(asset.key.clone(), asset.format.extension())) {
+                asset.shared = true;
+            }
+        }
     }
 }
 
