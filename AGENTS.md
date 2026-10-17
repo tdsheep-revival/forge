@@ -61,7 +61,8 @@ pipeline, which stays the production path until the cutover commit.
   strictly and adapts them through the pinned Ruffle decoders, `shape` distils
   decoded shapes into ordered drawing paths through the pinned rendering crate
   (fills then strokes within a layer, layers in draw order, every style
-  property carried through or rejected), and `core` holds the owned model
+  property carried through or rejected), `render` writes those paths as SVG
+  bodies with deterministic identities, and `core` holds the owned model
   types. The crate's `fixtures` feature adds synthetic SWF builders for tests;
   it is enabled through a dev-dependency, never by default.
 

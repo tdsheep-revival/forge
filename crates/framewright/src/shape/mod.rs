@@ -17,6 +17,7 @@ mod paths;
 use crate::core::color::Color;
 use crate::core::geometry::{Matrix, Point, Rect};
 use crate::core::ids::CharacterId;
+use crate::render::{SvgBody, SvgOptions};
 use crate::source::Error;
 
 /// A decoded shape: its identity, its ordered drawing paths and its bounds.
@@ -34,6 +35,13 @@ impl Shape {
     /// Distils one decoded source shape into ordered drawing paths.
     pub fn from_swf(shape: &swf::Shape) -> Result<Self, Error> {
         paths::from_swf(shape)
+    }
+
+    /// Renders this shape's drawing paths to an SVG body.
+    ///
+    /// A shape with no drawing paths renders to an empty body.
+    pub fn to_svg(&self, options: SvgOptions) -> Result<SvgBody, Error> {
+        crate::render::svg::body(self, &options)
     }
 }
 
@@ -103,6 +111,21 @@ impl Command {
             Self::MoveTo(point) | Self::LineTo(point) => point,
             Self::Quadratic { to, .. } | Self::Cubic { to, .. } => to,
         }
+    }
+
+    /// Returns every point this command references, control points included.
+    pub fn points(self) -> impl Iterator<Item = Point> {
+        let anchor = Point::new(0.0, 0.0);
+        let (points, count) = match self {
+            Self::MoveTo(point) | Self::LineTo(point) => ([point, anchor, anchor], 1),
+            Self::Quadratic { control, to } => ([control, to, anchor], 2),
+            Self::Cubic {
+                control_a,
+                control_b,
+                to,
+            } => ([control_a, control_b, to], 3),
+        };
+        points.into_iter().take(count)
     }
 }
 

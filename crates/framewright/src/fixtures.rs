@@ -950,6 +950,9 @@ fn encode_shape(id: u16, drawing: &Drawing) -> Vec<u8> {
 
 /// Encodes the style lists and shape records of a shape.
 fn encode_shape_body(writer: &mut BitWriter, drawing: &Drawing) {
+    if drawing.layers.is_empty() {
+        write_shape_styles(writer, &Layer::default());
+    }
     for (index, layer) in drawing.layers.iter().enumerate() {
         let (fill_bits, line_bits) = if index == 0 {
             write_shape_styles(writer, layer)

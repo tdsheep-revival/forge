@@ -11,6 +11,7 @@
 //! reachable feature the model cannot represent.
 
 pub mod core;
+pub mod render;
 pub mod shape;
 pub mod source;
 
