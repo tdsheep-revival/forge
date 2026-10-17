@@ -226,6 +226,142 @@ pub fn parted_map(export: &str, outline: [f32; 4]) -> tdsheep_forge::compile::ma
     map_plan(export, Drawing::new(vec![layer]))
 }
 
+/// Builds the plan of a map whose background layer draws one stored PNG.
+///
+/// The pixels are a flat fill the size passes can reason about: the palette pass
+/// is offered them and refuses them, because a palette of one color reproduces
+/// them exactly and its candidate is therefore no smaller, and the format pass is
+/// left the PNG it converts. The asset is addressed by the digest of those bytes,
+/// exactly as a pass addresses a candidate it stores.
+pub fn stored_png_plan(export: &str) -> tdsheep_forge::compile::map::MapPlan {
+    use image::{Rgba as Pixel, RgbaImage};
+
+    let (width, height) = header_of(export);
+    stored_plan(
+        export,
+        RgbaImage::from_pixel(width, height, Pixel([180, 60, 60, 255])),
+    )
+}
+
+/// Builds the plan of a map whose background layer draws one stored PNG whose
+/// invisible color is noise.
+///
+/// The visible center is one flat color, so the palette the pass trains on it is
+/// exact and the color gates accept the candidate, while the two transparent border
+/// pixels store a different color in every texel, which a palette replaces with its
+/// own entry: the quantized PNG is unambiguously smaller than the file it replaces,
+/// the color nobody can see is what a candidate must not be refused for, and the
+/// border is too thin for the crop pass to have anything to remove.
+pub fn palette_candidate_plan(export: &str) -> tdsheep_forge::compile::map::MapPlan {
+    use image::{Rgba as Pixel, RgbaImage};
+
+    let (width, height) = header_of(export);
+    stored_plan(
+        export,
+        RgbaImage::from_fn(width, height, |x, y| {
+            let inside = (2..width - 2).contains(&x) && (2..height - 2).contains(&y);
+            if inside {
+                Pixel([180, 60, 60, 255])
+            } else {
+                Pixel([
+                    (x * 97 % 251) as u8,
+                    (y * 53 % 241) as u8,
+                    ((x + y) * 29 % 239) as u8,
+                    0,
+                ])
+            }
+        }),
+    )
+}
+
+/// Builds the plan of a map whose background draws one masked placement.
+///
+/// A mask is one of the bakes the delivery rasterises, so the plan describes an
+/// asset that is published as a PNG file: the chain resolves those bytes into the
+/// plan before it measures anything, which is what makes the asset a candidate for
+/// the raster passes.
+pub fn baked_map(export: &str) -> tdsheep_forge::compile::map::MapPlan {
+    use framewright::source::Document;
+    use tdsheep_forge::compile::map::compile_map;
+
+    let mut tags = TagList::new();
+    tags.shape(
+        1,
+        &Drawing::solid_rect(Rgba::rgb(255, 255, 255), 0.0, 0.0, 160.0, 160.0),
+    );
+    tags.shape(
+        2,
+        &Drawing::solid_rect(Rgba::rgb(10, 20, 30), 0.0, 0.0, 80.0, 64.0),
+    );
+    let mut group = TagList::new();
+    group.place_masked(1, 1, 2).place(2, 2).show_frame();
+    tags.sprite(60, 1, &group);
+    tags.export(60, export);
+    let bytes = Movie::new().tags(&tags).build_fws();
+    let document = Document::load(&bytes).expect("a synthetic source loads");
+    compile_map(
+        &document,
+        export,
+        &[export.to_string()],
+        "fixture.swf",
+        &bytes,
+    )
+    .expect("the synthetic map compiles")
+}
+
+/// Returns the pixel size the fixture's markup declares.
+fn header_of(export: &str) -> (u32, u32) {
+    let plan = background_map(export);
+    let asset = plan.assets.first().expect("the fixture draws one asset");
+    let header =
+        tdsheep_forge::optimize::svg_header(&asset.svg).expect("the fixture's markup is generated");
+    (header.width as u32, header.height as u32)
+}
+
+/// Builds the plan of a map whose background layer draws `pixels` as stored ones.
+fn stored_plan(export: &str, pixels: image::RgbaImage) -> tdsheep_forge::compile::map::MapPlan {
+    let mut plan = background_map(export);
+    let asset = plan
+        .assets
+        .first_mut()
+        .expect("the fixture draws one asset");
+    let png = tdsheep_forge::optimize::palette::encode_png(&pixels, "fixture")
+        .expect("the stored pixels are encoded");
+    asset.key = digest(&png);
+    asset.format = tdsheep_forge::compile::map::MapAssetFormat::Png;
+    asset.raster = Some(png);
+    plan
+}
+
+/// Returns the stored bytes of an asset the raster passes may replace.
+///
+/// This mirrors the recorded rule the passes use, so a test can assert what the
+/// plan offers them without going through a pass.
+pub fn stored_bytes(asset: &tdsheep_forge::compile::map::MapAsset) -> Option<&[u8]> {
+    if !asset.format.is_raster() {
+        return None;
+    }
+    asset.raster.as_deref()
+}
+
+/// Returns the short content digest an asset key is built from.
+///
+/// The digest is recomputed here so a test can check that a pass addressed the
+/// bytes it stored by those very bytes, which is what makes two builds of one
+/// texture the same delivery.
+pub fn digest(bytes: &[u8]) -> String {
+    use sha2::{Digest as _, Sha256};
+
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hasher
+        .finalize()
+        .iter()
+        .take(10)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// Compiles one synthetic map that draws `drawing` as its exported root shape.
 fn map_plan(export: &str, drawing: Drawing) -> tdsheep_forge::compile::map::MapPlan {
     use framewright::source::Document;

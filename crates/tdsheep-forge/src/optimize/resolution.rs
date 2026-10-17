@@ -211,9 +211,28 @@ fn adopt(state: &mut State<'_>, trial: &Trial, measurement: measure::MeasuredAss
     let mut asset = trial.asset.clone();
     asset.key = digest(&asset.svg);
     asset.raster_scale *= trial.factor;
+    // An asset the delivery publishes as pixels carries the pixels of the markup the
+    // candidate just decided on; a markup asset keeps being markup, and a vector
+    // symbol is never rasterised for a size candidate.
+    asset.raster = stored_pixels(state, &asset);
     let key = asset.key.clone();
     state.replace_asset(trial.index, asset, measurement);
     remap_definitions(state.plan, &BTreeMap::from([(previous, Some(key))]));
+}
+
+/// Returns the bytes one candidate's delivered form carries.
+///
+/// Only an asset whose delivered form is a raster stores pixels, and the size passes
+/// only replace bytes that exist: a candidate that rewrote such an asset's markup
+/// stores exactly the bytes the delivery would have published for it, and a candidate
+/// that rewrote scalable markup stores none. A canvas the rasteriser refuses leaves the
+/// candidate without stored bytes, and the delivery then reports that failure when it
+/// publishes the file, exactly as it would without the size pass.
+pub(super) fn stored_pixels(state: &State<'_>, asset: &MapAsset) -> Option<Vec<u8>> {
+    if !asset.format.is_raster() {
+        return None;
+    }
+    crate::export::host::rasterise_asset(state.tools(), &asset.key, &asset.svg).ok()
 }
 
 /// Whether an asset is one this pass may reduce.

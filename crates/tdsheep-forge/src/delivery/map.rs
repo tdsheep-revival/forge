@@ -162,7 +162,9 @@ struct MaterializedAsset {
 /// The view rect is the asset's own bounds and the raster scale the density it
 /// was generated at, so a pass that rewrites either one moves the artwork with
 /// it: the sprite that draws the asset takes its scale from the raster scale and
-/// its position from the view rect's origin.
+/// its position from the view rect's origin. A stored raster travels with the
+/// specification, so the host materializes the very bytes the delivery
+/// publishes.
 pub fn asset_spec(asset: &crate::compile::map::MapAsset, path: &str) -> AssetSpec {
     AssetSpec {
         key: asset.key.clone(),
@@ -170,8 +172,10 @@ pub fn asset_spec(asset: &crate::compile::map::MapAsset, path: &str) -> AssetSpe
         format: match asset.format {
             MapAssetFormat::Svg => AssetFormat::Svg,
             MapAssetFormat::Png => AssetFormat::Png,
+            MapAssetFormat::Webp => AssetFormat::Webp,
         },
         svg: asset.svg.clone(),
+        raster: asset.raster.as_deref().map(wire::base64_encode),
         bounds: [
             wire::round6(asset.bounds.x_min),
             wire::round6(asset.bounds.y_min),
@@ -186,7 +190,9 @@ pub fn asset_spec(asset: &crate::compile::map::MapAsset, path: &str) -> AssetSpe
 ///
 /// A baked asset is rasterised here because the engine's SVG importer does not
 /// implement the filters, clip paths and blend modes those assets carry; a
-/// scalable asset is the generated markup itself.
+/// scalable asset is the generated markup itself; and an asset a size pass
+/// stored pixels for is those bytes, which are published exactly as they were
+/// measured.
 fn materialize(
     plan: &mut MapPlan,
     asset_dir: &str,
@@ -198,21 +204,38 @@ fn materialize(
     for asset in &plan.assets {
         let path = format!("{asset_dir}/{}.{}", asset.key, asset.format.extension());
         let spec = asset_spec(asset, &path);
-        let bytes = match spec.format {
-            AssetFormat::Svg => spec.svg.clone().into_bytes(),
-            AssetFormat::Png => {
-                let resvg = tools.resvg.as_deref().ok_or_else(|| {
-                    MapError::Export(ExportError::ToolMissing {
-                        tool: "resvg".to_string(),
-                        hint: "baked map effects require it; install resvg and put it on PATH"
-                            .to_string(),
-                    })
-                })?;
-                rasteriser = Some("resvg".to_string());
-                let rendered = rasterise(resvg, &spec)?;
-                png_bytes += rendered.len() as u64;
-                rendered
+        // A baked asset is rendered with `resvg` whichever stage resolved its
+        // bytes: the delivery itself publishes the bytes the size pass chain stored.
+        if asset.effect_kind.is_some() && asset.format.is_raster() {
+            rasteriser = Some(String::from("resvg"));
+        }
+        let bytes = match &asset.raster {
+            Some(raster) => {
+                png_bytes += raster.len() as u64;
+                raster.clone()
             }
+            None => match spec.format {
+                AssetFormat::Svg => spec.svg.clone().into_bytes(),
+                AssetFormat::Png => {
+                    let resvg = tools.resvg.as_deref().ok_or_else(|| {
+                        MapError::Export(ExportError::ToolMissing {
+                            tool: "resvg".to_string(),
+                            hint: "baked map effects require it; install resvg and put it on PATH"
+                                .to_string(),
+                        })
+                    })?;
+                    rasteriser = Some("resvg".to_string());
+                    let rendered = rasterise(resvg, &spec)?;
+                    png_bytes += rendered.len() as u64;
+                    rendered
+                }
+                AssetFormat::Webp => {
+                    return Err(MapError::Export(ExportError::Asset {
+                        key: asset.key.clone(),
+                        detail: String::from("a WebP asset carries no stored pixels"),
+                    }));
+                }
+            },
         };
         assets.push(MaterializedAsset { spec, bytes });
     }

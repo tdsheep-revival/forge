@@ -359,19 +359,64 @@ pub fn materialize_asset(
     asset: &AssetSpec,
 ) -> Result<(), ExportError> {
     let destination = asset_destination(project, &asset.path)?;
+    if let Some(encoded) = &asset.raster {
+        return write_staged(&destination, &decode_raster(asset, encoded)?);
+    }
     match asset.format {
         AssetFormat::Svg => write_staged(&destination, asset.svg.as_bytes()),
-        AssetFormat::Png => {
-            let resvg = tools
-                .resvg
-                .as_deref()
-                .ok_or_else(|| ExportError::ToolMissing {
-                    tool: "resvg".to_string(),
-                    hint: "install resvg and put it on PATH".to_string(),
-                })?;
-            rasterise(resvg, &asset.key, &asset.svg, &destination)
-        }
+        AssetFormat::Png => write_staged(
+            &destination,
+            &rasterise_asset(tools, &asset.key, &asset.svg)?,
+        ),
+        // A WebP is never rasterised from markup: the only thing that produces
+        // one is a size pass, which stores its pixels.
+        AssetFormat::Webp => Err(ExportError::Asset {
+            key: asset.key.clone(),
+            detail: String::from("a WebP asset carries no stored pixels"),
+        }),
     }
+}
+
+/// Rasterises one asset's markup into the PNG the delivery publishes.
+///
+/// This is the only rasterisation rule in the build: a materialized `Png` asset is
+/// the bytes resvg writes for its markup, and the size pass chain resolves the same
+/// bytes into the plan before it measures anything. The intermediate markup is kept
+/// out of the project — it is written under the system temporary directory and
+/// removed again, so the engine never imports it as a second resource.
+pub(crate) fn rasterise_asset(
+    tools: &GodotTools,
+    key: &str,
+    svg: &str,
+) -> Result<Vec<u8>, ExportError> {
+    let resvg = tools
+        .resvg
+        .as_deref()
+        .ok_or_else(|| ExportError::ToolMissing {
+            tool: "resvg".to_string(),
+            hint: "baked map effects require it; install resvg and put it on PATH".to_string(),
+        })?;
+    let directory = env::temp_dir().join(private_name("forge-resvg"));
+    fs::create_dir_all(&directory).map_err(|error| asset_error(key, error))?;
+    let source = directory.join("asset.svg");
+    let target = directory.join("asset.png");
+    let result =
+        rasterise_in(resvg, key, svg, &source, &target).and_then(|()| read_staged(&target));
+    let _ = fs::remove_dir_all(&directory);
+    result
+}
+
+/// Decodes the stored pixels one asset carries.
+///
+/// The bytes are the encoding the size pass wrote, so a candidate that was
+/// measured at a barrier and the file the delivery publishes are the same bytes.
+/// A malformed payload fails the materialization instead of writing a texture
+/// the pass never measured.
+fn decode_raster(asset: &AssetSpec, encoded: &str) -> Result<Vec<u8>, ExportError> {
+    wire::base64_decode(encoded).map_err(|error| ExportError::Asset {
+        key: asset.key.clone(),
+        detail: format!("the stored pixels are not base64: {error}"),
+    })
 }
 
 /// Returns where one asset is written inside the export project.
@@ -386,20 +431,6 @@ fn asset_destination(project: &Path, resource_path: &str) -> Result<PathBuf, Exp
         key: resource_path.to_string(),
         detail: format!("asset path '{resource_path}' is not project-relative"),
     })
-}
-
-/// Rasterises one asset's markup through a private temporary directory.
-///
-/// The intermediate markup is kept out of the project: it is written below the
-/// system temporary directory and removed again, so the engine never imports it
-/// as a second resource.
-fn rasterise(resvg: &Path, key: &str, svg: &str, destination: &Path) -> Result<(), ExportError> {
-    let directory = env::temp_dir().join(private_name("forge-resvg"));
-    fs::create_dir_all(&directory).map_err(|error| asset_error(key, error))?;
-    let source = directory.join("asset.svg");
-    let result = rasterise_in(resvg, key, svg, &source, destination);
-    let _ = fs::remove_dir_all(&directory);
-    result
 }
 
 /// Runs the rasteriser for one asset against prepared paths.

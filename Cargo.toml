@@ -11,6 +11,10 @@ publish = false
 
 # Entries appear with the commit that first uses them.
 [workspace.dependencies]
+# The asset bytes a size pass stores are not markup, and the scene job that
+# carries them to the engine is JSON, so a stored raster travels base64 encoded.
+# It is a transport encoding, not an image codec.
+base64 = "0.22"
 flate2 = "1.0"
 framewright = { path = "crates/framewright" }
 futures = "0.3"
@@ -18,11 +22,19 @@ futures = "0.3"
 # only by `crates/forge-godot`, which is a build tool and never a dependency of
 # a delivered runtime.
 godot = { version = "0.5.5", features = ["api-4-7"] }
-# Decoding the pixel dumps the engine writes for the map size passes. Only the
-# PNG codec is needed: every dump the measurement layer reads is a PNG.
-image = { version = "0.25", default-features = false, features = ["png"] }
+# Decoding the pixel dumps the engine writes for the map size passes, and the
+# lossless WebP a size pass stores in place of a PNG. Only the PNG codec is
+# needed for the dumps themselves.
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+# The lossless WebP encoder the `08-format` pass writes candidates with. The
+# `image` crate's WebP support decodes; encoding has to come from here.
+image-webp = "0.2"
 indexmap = { version = "2", features = ["serde"] }
 png = "0.18"
+# The quantiser the `07-palette` pass builds its palette with. Wu's method is
+# deterministic and needs no random state, and the `threads` feature is off, so
+# a palette never depends on how many cores the build ran on.
+quantette = { version = "0.6", default-features = false, features = ["std"] }
 # The reference oracle's player stack. Git-only (unpublished crates), declared
 # once here so an upgrade is a single edit; `crates/framewright-reference` is
 # the only consumer, and it is a dependency of nothing. See `docs/ruffle.md`.

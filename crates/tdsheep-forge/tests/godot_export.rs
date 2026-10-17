@@ -94,6 +94,7 @@ fn small_job(project: &Path) -> ExportJob {
             path: "res://framewright/maps/t1/symbols/art.svg".to_string(),
             format: AssetFormat::Svg,
             svg: "<svg/>".to_string(),
+            raster: None,
             bounds: [0.0, 0.0, 4.0, 4.0],
             raster_scale: 1.0,
         }],

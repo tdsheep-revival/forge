@@ -45,6 +45,19 @@
 //!   rect moves to it, and the sprite's position follows the same rect, so
 //!   nothing shifts in the scene. A crop that would keep at least
 //!   [`MAXIMUM_CROP_AREA`] of the texture is skipped as not worth a new file.
+//! - `07-palette` replaces the color of a texture with the nearest of
+//!   [`PALETTE_COLORS`] palette entries where nobody can see it. The palette is
+//!   trained on the texture's own opaque pixels and the pixel's coverage is kept
+//!   bit for bit, so the pass only ever changes color; it is applied when the
+//!   quantized PNG stays below [`MAXIMUM_PALETTE_SIZE`] of the same pixels
+//!   encoded the same way, and when the engine's own import of it stays inside
+//!   the recorded [`PALETTE_RMSE`] and [`PALETTE_P99`]. Color under a fully
+//!   transparent pixel is invisible to every gate, so a palette is never refused
+//!   for a value nothing draws.
+//! - `08-format` stores a raster asset as lossless WebP when that is smaller.
+//!   The candidate is the same pixels in the other container, so it is applied
+//!   only when it is below [`MAXIMUM_FORMAT_SIZE`] of the PNG and the engine
+//!   reads its pixels back inside every recorded gate — coverage included.
 //!
 //! # Measurement
 //!
@@ -65,8 +78,10 @@
 //! decided them.
 
 pub mod crop;
+pub mod format;
 pub mod geometry;
 pub mod measure;
+pub mod palette;
 pub mod pipeline;
 pub mod resolution;
 pub mod shared;
@@ -77,14 +92,32 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::compile::flat;
+use crate::compile::map::MapAsset;
 use crate::export::ExportError;
+
+/// Returns the stored pixels of an asset the palette and format passes may
+/// replace.
+///
+/// Only an asset whose delivered form is already pixels is offered to them. A
+/// vector symbol stays vector, and a compiler bake keeps being rasterised by the
+/// delivery: storing a raster in place of markup trades a few kilobytes of
+/// commands for a rasterisation of them, which is a larger delivery for the same
+/// artwork, and neither pass may rasterise a symbol itself. Both passes therefore
+/// compare their candidate against the bytes the delivery publishes today, which
+/// for an offered asset are exactly these.
+pub fn stored_pixels(asset: &MapAsset) -> Option<&[u8]> {
+    if !asset.format.is_raster() {
+        return None;
+    }
+    asset.raster.as_deref()
+}
 
 /// The size pass chain, in the recorded order.
 ///
 /// The order is fixed: each pass sees what the previous one delivered, so a
 /// pass that moves does not merely run at a different time, it decides
-/// differently. `03-geometry`, `06-coverage`, `07-palette`, `08-format` and
-/// `09-runtime-metadata` are recorded here and implemented by later slices.
+/// differently. `06-coverage` and `09-runtime-metadata` are recorded here and
+/// implemented by later slices.
 pub const PASS_CHAIN: [&str; 10] = [
     "00-baseline",
     "01-unused-prune",
@@ -116,8 +149,11 @@ pub const REFINEMENT_CHAIN: [&str; 6] = [
 /// The revision is part of the conversion options, so a build that changes a
 /// gate, a factor or a rule invalidates the artwork conversions it would
 /// otherwise reuse instead of delivering a mix of two rule sets. Revision 2
-/// adds `03-geometry` to the chain.
-pub const OPTIMIZATION_VERSION: u32 = 2;
+/// adds `03-geometry` to the chain. Revision 3 adds `07-palette` and `08-format`,
+/// which replace only an asset the delivery already stores as pixels: they measure
+/// a candidate against the bytes the delivery publishes for that asset, so an
+/// accepted candidate is really smaller and a vector symbol is never rasterised.
+pub const OPTIMIZATION_VERSION: u32 = 3;
 
 /// The density factors a reduction may choose from, smallest first.
 pub const DENSITY_FACTORS: [f64; 5] = [0.125, 0.25, 0.5, 0.75, 1.0];
@@ -189,6 +225,47 @@ pub const CURVE_TOLERANCE: f64 = 0.08;
 /// The most line segments one quadratic may be flattened into.
 pub const MAXIMUM_CURVE_SEGMENTS: usize = 512;
 
+/// The area below which a texture is too small to be worth quantizing.
+///
+/// The recorded palette rule skips a texture smaller than this before it builds
+/// a palette. The reason is the same one [`MINIMUM_DENSITY_AREA`] gives from the
+/// other direction: below this size a texture holds few texels per feature, so
+/// the palette it is trained on has to represent the drawing itself rather than
+/// its color, and the recorded error gates would refuse the candidate anyway.
+pub const MINIMUM_PALETTE_AREA: u64 = 16_384;
+
+/// The coverage above which a pixel trains the palette.
+///
+/// A palette is trained on the pixels a reader can see. Color under a fully
+/// transparent pixel is invisible, so letting it vote would spend palette entries
+/// on values nothing draws; the recorded rule trains on the pixels above this
+/// coverage and leaves the rest to the nearest-entry mapping.
+pub const PALETTE_TRAINING_ALPHA: u8 = 250;
+
+/// The most pixels a palette is trained on.
+///
+/// A palette is a summary of a texture's colors, so a bounded sample of them
+/// decides it as well as every pixel would. The recorded rule strides the
+/// training pixels to at most this many samples, which keeps the pass's cost
+/// proportional to the texture's area only through the mapping — not through the
+/// quantizer.
+pub const PALETTE_TRAINING_SAMPLES: usize = 262_144;
+
+/// The number of colors one palette holds.
+pub const PALETTE_COLORS: u16 = 256;
+
+/// The largest accepted average color error of a quantized texture.
+pub const PALETTE_RMSE: f64 = 1.5;
+
+/// The largest accepted tail color error of a quantized texture.
+pub const PALETTE_P99: f64 = 6.0;
+
+/// The share of its own size a quantized PNG has to stay below.
+pub const MAXIMUM_PALETTE_SIZE: f64 = 0.95;
+
+/// The share of its own size a WebP has to stay below to replace a PNG.
+pub const MAXIMUM_FORMAT_SIZE: f64 = 0.90;
+
 /// Why one pass chain could not run.
 #[derive(Debug, thiserror::Error)]
 pub enum OptimizeError {
@@ -198,6 +275,14 @@ pub enum OptimizeError {
     /// A measurement could not be compared.
     #[error("{0}")]
     Measure(#[from] measure::MeasureError),
+    /// A candidate could not be encoded or decoded.
+    #[error("{path}: {detail}")]
+    Image {
+        /// The asset the encoding belongs to.
+        path: String,
+        /// What the codec reported.
+        detail: String,
+    },
     /// The plan cannot be optimized as it stands.
     #[error("{0}")]
     Plan(String),
@@ -217,6 +302,14 @@ impl OptimizeError {
         Self::Io {
             path: path.into().display().to_string(),
             source,
+        }
+    }
+
+    /// Renders an encoding failure with the asset it belongs to.
+    pub(crate) fn image(path: impl std::fmt::Display, detail: impl std::fmt::Display) -> Self {
+        Self::Image {
+            path: path.to_string(),
+            detail: detail.to_string(),
         }
     }
 }
@@ -275,8 +368,20 @@ impl OptimizeOptions {
                 "minimum_polygon_area": MINIMUM_POLYGON_AREA,
                 "minimum_polygon_share": MINIMUM_POLYGON_SHARE,
             },
+            "format": {
+                "maximum_size": MAXIMUM_FORMAT_SIZE,
+            },
             "minimum_density": MINIMUM_DENSITY,
             "minimum_density_area": MINIMUM_DENSITY_AREA,
+            "palette": {
+                "colors": PALETTE_COLORS,
+                "maximum_size": MAXIMUM_PALETTE_SIZE,
+                "minimum_area": MINIMUM_PALETTE_AREA,
+                "p99": PALETTE_P99,
+                "rmse": PALETTE_RMSE,
+                "training_alpha": PALETTE_TRAINING_ALPHA,
+                "training_samples": PALETTE_TRAINING_SAMPLES,
+            },
             "refinement_chain": REFINEMENT_CHAIN,
             "version": OPTIMIZATION_VERSION,
         })

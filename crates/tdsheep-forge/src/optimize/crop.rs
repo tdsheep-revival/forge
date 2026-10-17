@@ -131,9 +131,15 @@ pub(super) fn crop(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
             continue;
         }
         let previous = state.plan.assets[candidate.index].key.clone();
-        let key = candidate.asset.key.clone();
-        let view = view_values(candidate.asset.bounds);
-        state.replace_asset(candidate.index, candidate.asset, measurement);
+        let mut asset = candidate.asset;
+        // A cropped asset the delivery publishes as pixels carries the pixels of the
+        // cropped markup; a markup asset stays markup.
+        if asset.format.is_raster() {
+            asset.raster = super::resolution::stored_pixels(state, &asset);
+        }
+        let key = asset.key.clone();
+        let view = view_values(asset.bounds);
+        state.replace_asset(candidate.index, asset, measurement);
         remap_definitions(state.plan, &BTreeMap::from([(previous, Some(key))]));
         outcome.changed_assets += 1;
         outcome.accepted += 1;
@@ -190,6 +196,8 @@ pub fn cropped_asset(asset: &MapAsset, box_px: [u32; 4]) -> Option<MapAsset> {
     cropped.key = digest(&markup);
     cropped.bounds = bounds;
     cropped.svg = markup;
+    // A crop delivers rewritten markup, so the asset stores no pixels.
+    cropped.raster = None;
     Some(cropped)
 }
 

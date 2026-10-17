@@ -30,10 +30,13 @@ graph.
 
 | Crate          | Role                                                   | License            |
 | -------------- | ------------------------------------------------------ | ------------------ |
+| `base64`       | the stored pixels a size pass carries through the job  | MIT OR Apache-2.0  |
 | `flate2`       | zlib framing validation of compressed sources          | MIT OR Apache-2.0  |
 | `futures`      | driving the player's device request in the oracle      | MIT OR Apache-2.0  |
+| `image-webp`   | the lossless WebP a map texture is stored as           | MIT OR Apache-2.0  |
 | `indexmap`     | insertion-ordered definition, timeline and export maps | Apache-2.0 OR MIT  |
 | `png`          | writing captures and reading comparison inputs         | MIT OR Apache-2.0  |
+| `quantette`    | the palette a `bg`/`mg` texture is quantised with      | MIT OR Apache-2.0  |
 | `serde_json`   | capture sidecars and comparison metrics                | MIT OR Apache-2.0  |
 | `sha2`         | source digests in capture sidecars                     | MIT OR Apache-2.0  |
 | `swf`          | pinned Ruffle source-format decoding                   | MIT OR Apache-2.0  |

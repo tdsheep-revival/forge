@@ -26,8 +26,10 @@ use crate::compile::map::MapDiagnostics;
 /// reading the job wrongly. Revision 2 adds the size passes' diagnostics to
 /// the job a scene is built from; a library that speaks revision 1 would read
 /// the job but not the measurements it carries. Revision 3 adds native polygon
-/// nodes, which a library that speaks revision 2 cannot build at all.
-pub const CONTRACT_VERSION: u32 = 3;
+/// nodes, which a library that speaks revision 2 cannot build at all. Revision 4
+/// adds the stored pixels a size pass delivers in place of markup, and the
+/// lossless WebP form they are delivered in.
+pub const CONTRACT_VERSION: u32 = 4;
 
 /// Everything one scene export needs.
 ///
@@ -175,7 +177,8 @@ impl NodeSpec {
 /// `svg` always holds the generated markup. A `Png` asset is the same markup
 /// rasterised at `raster_scale` by the rasteriser the host resolved, because
 /// the engine's own SVG importer does not implement filters, clip paths or
-/// blend modes.
+/// blend modes — unless it also carries `raster`, which is what a size pass
+/// stored in its place. A `Webp` asset is always stored pixels.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AssetSpec {
@@ -187,6 +190,13 @@ pub struct AssetSpec {
     pub format: AssetFormat,
     /// The scalable markup the asset holds.
     pub svg: String,
+    /// The stored pixels the asset is materialized as, base64 encoded.
+    ///
+    /// The bytes are exactly the ones the delivery publishes, so the texture a
+    /// barrier measures and the texture a scene draws are the same file. They
+    /// are encoded because the job is JSON, and decoding them is a transport
+    /// step, not a codec.
+    pub raster: Option<String>,
     /// Bounds of the drawn artwork, as `[min_x, min_y, width, height]`.
     pub bounds: [f64; 4],
     /// The scale the texture is drawn at.
@@ -201,6 +211,8 @@ pub enum AssetFormat {
     Svg,
     /// Rasterised markup, imported as a ready bitmap.
     Png,
+    /// Lossless WebP, imported as a ready bitmap.
+    Webp,
 }
 
 impl AssetFormat {
@@ -209,6 +221,7 @@ impl AssetFormat {
         match self {
             Self::Svg => "svg",
             Self::Png => "png",
+            Self::Webp => "webp",
         }
     }
 }

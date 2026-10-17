@@ -318,6 +318,7 @@ fn measure_candidates(
         let mut assembly = source.clone();
         assembly.key = digest(&markup);
         assembly.svg = markup;
+        assembly.raster = None;
         entries.push(BarrierEntry {
             path: format!(
                 "{}/{CANDIDATE_PREFIX}-{}.svg",
@@ -520,6 +521,9 @@ impl Candidate {
         let mut asset = source.clone();
         asset.key = digest(&markup);
         asset.svg = markup;
+        // A part is delivered as markup the rasteriser reads, not as stored
+        // pixels: the part's own document is what the engine measures.
+        asset.raster = None;
         asset
     }
 

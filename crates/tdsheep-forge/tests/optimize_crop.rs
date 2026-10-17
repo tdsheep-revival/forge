@@ -185,6 +185,7 @@ fn a_document_that_is_not_the_generated_form_is_not_cropped() {
         key: String::from("fixture"),
         svg: String::from("<svg width=\"4\" height=\"4\"></svg>"),
         bounds: bounds(),
+        raster: None,
         raster_scale: 2.0,
         format: tdsheep_forge::compile::map::MapAssetFormat::Svg,
         effect_kind: None,

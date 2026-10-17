@@ -45,8 +45,8 @@ use super::measure::{
     MeasureTarget, MeasuredAsset,
 };
 use super::{
-    OPTIMIZATION_VERSION, OptimizeError, OptimizeOptions, PASS_CHAIN, crop, geometry, resolution,
-    shared, unused,
+    OPTIMIZATION_VERSION, OptimizeError, OptimizeOptions, PASS_CHAIN, crop, format, geometry,
+    palette, resolution, shared, unused,
 };
 use crate::build::staging::StagingDirectory;
 use crate::compile::map::{
@@ -74,8 +74,8 @@ const STAGES: [Option<PassFn>; PASS_CHAIN.len()] = [
     Some(resolution::reduce),
     Some(crop::crop),
     None,
-    None,
-    None,
+    Some(palette::quantize),
+    Some(format::encode),
     None,
 ];
 
@@ -265,6 +265,65 @@ pub enum Change {
         /// The worst magnified detail patch, when patches were sampled.
         patches: Option<ImageError>,
     },
+    /// An asset's color was replaced by a palette its own pixels trained.
+    Palette {
+        /// The asset's new delivered path.
+        asset: String,
+        /// How many colors the palette holds.
+        colors: u16,
+        /// The measurement that accepted the candidate.
+        error: ImageError,
+        /// The stored bytes the candidate takes.
+        bytes: u64,
+        /// The stored bytes the candidate replaced.
+        previous_bytes: u64,
+    },
+    /// A raster asset the recorded palette rule did not offer, and why.
+    PaletteSkipped {
+        /// The asset's delivered path.
+        asset: String,
+        /// The recorded rule the asset failed.
+        reason: String,
+    },
+    /// A palette candidate was refused, and the asset was left alone.
+    PaletteRejected {
+        /// The asset's delivered path.
+        asset: String,
+        /// Why it was refused.
+        reason: String,
+        /// The measurement that refused it, when it was measured at all.
+        error: Option<ImageError>,
+        /// The stored bytes the candidate would have taken, when one was built.
+        bytes: Option<u64>,
+        /// The stored bytes the candidate would have replaced, when one was built.
+        previous_bytes: Option<u64>,
+    },
+    /// An asset's PNG was stored as lossless WebP.
+    Formatted {
+        /// The asset's new delivered path.
+        asset: String,
+        /// The form the asset is delivered in now.
+        format: String,
+        /// The measurement that accepted the candidate.
+        error: ImageError,
+        /// The stored bytes the candidate takes.
+        bytes: u64,
+        /// The stored bytes the candidate replaced.
+        previous_bytes: u64,
+    },
+    /// A WebP candidate was refused, and the asset was left alone.
+    FormatRejected {
+        /// The asset's delivered path.
+        asset: String,
+        /// Why it was refused.
+        reason: String,
+        /// The measurement that refused it, when it was measured at all.
+        error: Option<ImageError>,
+        /// The stored bytes the candidate would have taken, when one was built.
+        bytes: Option<u64>,
+        /// The stored bytes the candidate would have replaced, when one was built.
+        previous_bytes: Option<u64>,
+    },
     /// A candidate was built but not applied, and the asset was left alone.
     Refused {
         /// The asset's delivered path.
@@ -308,6 +367,7 @@ pub fn run(
         baseline_assets: 0,
     };
     state.refresh_facts();
+    resolve_stored_pixels(&mut state)?;
     for (index, name) in PASS_CHAIN.iter().enumerate() {
         let Some(pass) = STAGES[index] else {
             continue;
@@ -444,6 +504,11 @@ impl State<'_> {
         Ok(CoveragePlane::from_dump(&coverage))
     }
 
+    /// Returns the engine tools every barrier and rasterisation runs through.
+    pub(super) fn tools(&self) -> &GodotTools {
+        self.tools
+    }
+
     /// Prepares one reference for repeated candidate comparisons.
     pub(super) fn reference(
         &self,
@@ -454,6 +519,25 @@ impl State<'_> {
         let coverage = self.load_image(&measured.coverage)?;
         let plane = CoveragePlane::from_dump(&coverage);
         Ok(measure::ImageErrorReference::new(&pixels, Some(&plane))?)
+    }
+
+    /// Compares one measured candidate against the texture currently delivered.
+    ///
+    /// The candidate is compared as the engine imported it, at the size of the
+    /// texture it replaces: a pass that changes the drawn size compensates
+    /// through the plan, so nothing has to be restored and the comparison is
+    /// between two textures a sprite really draws. The candidate's own coverage
+    /// is what the coverage gates read, which is what makes them a measurement of
+    /// the delivered alpha rather than of the plan's intent.
+    pub(super) fn compare(
+        &self,
+        delivered: &str,
+        measurement: &MeasuredAsset,
+    ) -> Result<ImageError, OptimizeError> {
+        let reference = self.reference(delivered)?;
+        let pixels = self.pixels_of(measurement)?;
+        let coverage = CoveragePlane::from_alpha(&pixels);
+        Ok(reference.compare(&pixels, Some(&coverage))?)
     }
 
     /// Loads the pixels a barrier dumped for one asset.
@@ -738,6 +822,28 @@ impl State<'_> {
             .map(PlanNode::drawing_leaves)
             .sum::<usize>() as u32;
     }
+}
+
+/// Stores the bytes the delivery publishes for every raster asset.
+///
+/// The compiler leaves a baked effect's markup to the delivery, which rasterises it
+/// when it publishes the file; the plan therefore describes an asset the delivery
+/// will publish as pixels without carrying those pixels. The passes only replace
+/// bytes that exist — a vector symbol stays vector — so the chain resolves them once,
+/// before it measures anything: from here on every raster asset carries exactly the
+/// bytes its delivery publishes, the baseline measures those bytes, and a pass that
+/// replaces one compares against them. A plan whose assets are all markup resolves
+/// nothing.
+fn resolve_stored_pixels(state: &mut State<'_>) -> Result<(), OptimizeError> {
+    for index in 0..state.plan.assets.len() {
+        let asset = &state.plan.assets[index];
+        if !asset.format.is_raster() || asset.raster.is_some() {
+            continue;
+        }
+        let bytes = host::rasterise_asset(state.tools(), &asset.key, &asset.svg)?;
+        state.plan.assets[index].raster = Some(bytes);
+    }
+    Ok(())
 }
 
 /// Measures every asset of the plan as it was compiled.

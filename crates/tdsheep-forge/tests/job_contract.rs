@@ -51,6 +51,7 @@ fn asset() -> AssetSpec {
         path: "res://framewright/maps/m1/symbols/0123456789abcdef0123.svg".to_string(),
         format: AssetFormat::Svg,
         svg: "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".to_string(),
+        raster: None,
         bounds: [-1.0, -2.0, 3.0, 4.0],
         raster_scale: 2.0,
     }
@@ -237,9 +238,9 @@ fn an_unknown_node_property_is_rejected() {
 #[test]
 fn an_unknown_asset_format_is_rejected() {
     let mut encoded = serde_json::to_value(job()).expect("a job encodes");
-    encoded["assets"][0]["format"] = json!("webp");
+    encoded["assets"][0]["format"] = json!("ktx2");
     let error = serde_json::from_value::<ExportJob>(encoded).expect_err("the format is unknown");
-    assert!(error.to_string().contains("webp"), "unexpected: {error}");
+    assert!(error.to_string().contains("ktx2"), "unexpected: {error}");
 }
 
 #[test]

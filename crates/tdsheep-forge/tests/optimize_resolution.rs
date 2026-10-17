@@ -179,6 +179,7 @@ fn a_fractional_factor_still_lands_the_artwork() {
              fill=\"#ffffff\" /></svg>\n",
         ),
         bounds: Rect::new(0.5, 0.25, 51.0, 25.75),
+        raster: None,
         raster_scale: 2.0,
         format: tdsheep_forge::compile::map::MapAssetFormat::Svg,
         effect_kind: None,

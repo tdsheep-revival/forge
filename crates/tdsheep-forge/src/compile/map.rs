@@ -173,8 +173,16 @@ pub struct TimelineSpec {
 pub enum MapAssetFormat {
     /// Scalable markup the engine imports itself.
     Svg,
-    /// Markup rasterised where it was baked.
+    /// A PNG the engine imports as a ready bitmap.
+    ///
+    /// The compiler rasterises a baked effect's markup into one; a size pass
+    /// stores the pixels it measured as one.
     Png,
+    /// Lossless WebP, the smaller stored form of a PNG.
+    ///
+    /// Only `08-format` writes this form, and only for artwork whose stored
+    /// pixels the engine reads back identically.
+    Webp,
 }
 
 impl MapAssetFormat {
@@ -183,17 +191,35 @@ impl MapAssetFormat {
         match self {
             Self::Svg => "svg",
             Self::Png => "png",
+            Self::Webp => "webp",
         }
+    }
+
+    /// Whether the asset is delivered as stored pixels instead of markup.
+    pub fn is_raster(self) -> bool {
+        matches!(self, Self::Png | Self::Webp)
     }
 }
 
 /// One texture the plan's nodes draw.
+///
+/// An asset is either markup or stored pixels. `svg` always holds the markup the
+/// artwork was drawn from — it is what a scalable asset is delivered as, and what
+/// a rasterised asset was rasterised from — and `raster` holds the encoded file a
+/// size pass stored in its place. The two are exclusive in what they draw: an
+/// asset with a raster is delivered as those bytes, and its markup is kept for
+/// the readable manifest only.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MapAsset {
     /// Content-addressed identity, and the asset's file stem.
+    ///
+    /// The key addresses what the asset delivers: the digest of its markup, or of
+    /// the stored pixels a size pass wrote.
     pub key: String,
-    /// The markup the asset holds.
+    /// The markup the artwork was drawn from.
     pub svg: String,
+    /// The stored raster, when a size pass replaced the artwork with pixels.
+    pub raster: Option<Vec<u8>>,
     /// Bounds of the drawn artwork, in the plan's own space.
     pub bounds: Rect,
     /// Scale the texture is drawn at.
@@ -1471,6 +1497,7 @@ impl<'a> Compiler<'a> {
         self.assets.push(MapAsset {
             key,
             svg,
+            raster: None,
             bounds,
             raster_scale,
             format,
@@ -1585,7 +1612,7 @@ impl<'a> Compiler<'a> {
         let png_count = self
             .assets
             .iter()
-            .filter(|asset| asset.format == MapAssetFormat::Png)
+            .filter(|asset| asset.format.is_raster())
             .count();
         let svg_bytes = self
             .assets
@@ -1823,11 +1850,20 @@ fn least_common_multiple(left: u64, right: u64) -> Option<u64> {
 
 /// Returns the short content digest an asset key is built from.
 ///
-/// The size passes rewrite an asset's markup and rebuild its key with this
-/// function, so an optimized asset is addressed exactly like a compiled one.
+/// The size passes rewrite an asset's markup, or store pixels in its place, and
+/// rebuild its key with this function, so an optimized asset is addressed
+/// exactly like a compiled one.
 pub(crate) fn digest(svg: &str) -> String {
+    digest_bytes(svg.as_bytes())
+}
+
+/// Returns the short content digest of the bytes one asset delivers.
+///
+/// A key addresses what the delivery publishes, so markup assets are addressed
+/// by their markup and stored rasters by their stored pixels.
+pub(crate) fn digest_bytes(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(svg.as_bytes());
+    hasher.update(bytes);
     let bytes = hasher.finalize();
     let mut key = String::with_capacity(20);
     for byte in bytes.iter().take(10) {
@@ -2026,6 +2062,15 @@ impl<'a> Manifest<'a> {
         );
         if let Some(kind) = &asset.effect_kind {
             fields.insert(String::from("effect_kind"), Value::String(kind.clone()));
+        }
+        // The markup is what the artwork was drawn from; an asset a size pass
+        // stored as pixels says how many of them it delivers, so a reader can
+        // tell the two apart without opening the file.
+        if let Some(raster) = &asset.raster {
+            fields.insert(
+                String::from("raster_bytes"),
+                Value::Number(raster.len().into()),
+            );
         }
         fields.insert(String::from("svg"), Value::String(asset.svg.clone()));
         Value::Object(fields)

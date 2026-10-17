@@ -258,6 +258,7 @@ fn the_engine_measures_the_textures_it_imported() {
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"12\" \
              viewBox=\"0 0 16 12\"><path d=\"M2 2 L14 2 L14 10 L2 10 Z\" fill=\"#3399ff\" /></svg>\n",
         ),
+        raster: None,
         bounds: [0.0, 0.0, 16.0, 12.0],
         raster_scale: 1.0,
     };

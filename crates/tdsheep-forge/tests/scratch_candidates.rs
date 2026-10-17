@@ -55,6 +55,7 @@ fn scratch_candidates() {
                 path: path.clone(),
                 format: AssetFormat::Svg,
                 svg: markup,
+                raster: None,
                 bounds: [
                     f64::from(header.view[0]),
                     f64::from(header.view[1]),

@@ -37,6 +37,29 @@ pub fn round_decimal(value: f64) -> f64 {
     format!("{value:.6}").parse().unwrap_or(value)
 }
 
+/// Encodes stored bytes for the JSON the job carries.
+///
+/// The only bytes the job carries are the assets a size pass stored in place of
+/// markup: a JPEG-free, lossless encoding is not allowed to be mangled by JSON,
+/// so they travel base64. The encoding is a transport step, and the decoded
+/// bytes are the exact file the delivery publishes.
+pub fn base64_encode(bytes: &[u8]) -> String {
+    use base64::Engine as _;
+
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// Decodes stored bytes out of the JSON the job carries.
+///
+/// The payload is refused when it is not the encoding [`base64_encode`] wrote,
+/// so a truncated or foreign payload fails the materialization instead of
+/// producing a texture nothing measured.
+pub fn base64_decode(encoded: &str) -> Result<Vec<u8>, base64::DecodeError> {
+    use base64::Engine as _;
+
+    base64::engine::general_purpose::STANDARD.decode(encoded)
+}
+
 /// Serializes a transform as `[a, b, c, d, tx, ty]`.
 pub fn matrix_json(matrix: Matrix) -> Value {
     numbers([matrix.a, matrix.b, matrix.c, matrix.d, matrix.tx, matrix.ty])

@@ -118,6 +118,7 @@ fn geometry_of(asset: &MapAsset) -> Geometry {
         format: match asset.format {
             MapAssetFormat::Svg => 0,
             MapAssetFormat::Png => 1,
+            MapAssetFormat::Webp => 2,
         },
         scale: asset.raster_scale.to_bits(),
         view: [

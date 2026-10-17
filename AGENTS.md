@@ -97,7 +97,10 @@ pipeline, which stays the production path until the cutover commit.
   and a missing library fails preflight with `just build-godot` in the message.
   The job and report types it shares with this crate (`export::{ExportJob,
   ExportReport, NodeSpec, AssetSpec, Scalar}`) are the wire contract: a field
-  the engine does not know, or a missing one, is a failure, not a default.
+  the engine does not know, or a missing one, is a failure, not a default. An
+  asset is materialized from its markup, from the rasterizer when its form asks
+  for one, or from the stored pixels the job carries for it — the same bytes the
+  delivery publishes, base64 encoded because the job is JSON.
 - This slice is the map baseline plus the first size pass family. A map
   conversion compiles the display list and then runs the recorded pass chain
   over the typed plan before the scene is built: `01-unused-prune` removes the
@@ -130,11 +133,30 @@ pipeline, which stays the production path until the cutover commit.
   Each map's journal is delivered as the readable
   `intermediate/maps/<id>/optimization.json`, and the pass rows are recorded in
   the delivered diagnostics as well.
-- Map optimization is not parity with the Python pipeline yet: geometry
-  candidates, coverage planes, palettes, lossless source formats, sparse tiles,
-  cross-map atlas and material sharing, imported texture compression and the
-  refinement chain all arrive one commit at a time, and each of them has to keep
-  the scene loading and every recorded quality gate.
+- `07-palette` replaces a texture's color with the nearest of 256
+  palette entries the texture's own visible pixels train, quantizing with
+  `quantette`'s deterministic single-threaded Wu method and no dithering, and
+  copying every pixel's coverage unchanged. Its eligible textures are the ones the
+  recorded rule defines — delivered as pixels, not animated, no gradient, at least
+  16,384 texels. It is applied only when the
+  quantized PNG stays below `0.95` of the bytes the delivery publishes for that
+  asset and the engine's import of it stays inside the recorded `1.5` average and
+  `6` tail color errors. Gradients — which a per-pixel palette would band — and
+  authored timelines keep a texture out of the pass.
+- `08-format` stores a PNG as lossless WebP (`image-webp`) when it is below
+  `0.9` of it, and only after the engine has read its pixels back inside the
+  recorded gates, coverage included. Both passes replace only an asset the
+  delivery already stores as pixels: a vector symbol stays vector and a compiler
+  bake keeps being rasterised by the delivery, so an accepted candidate is always
+  smaller than the file it replaces instead of trading kilobytes of commands for a
+  rasterisation of them. The plan's asset carries the stored bytes, the asset is
+  addressed by their digest, and the job that reaches the engine carries them
+  base64 encoded, so what a barrier measured and what the delivery publishes are
+  the same file.
+- Map optimization is not parity with the Python pipeline yet: coverage planes,
+  sparse tiles, cross-map atlas and material sharing, imported texture
+  compression and the refinement chain all arrive one commit at a time, and each
+  of them has to keep the scene loading and every recorded quality gate.
 - A build reuses a resource only while its recorded fingerprints match, and the
   size pass rules are part of the conversion options, so changing a gate, a
   factor or a rule recompiles the artwork instead of delivering a mix of two
