@@ -1,15 +1,17 @@
 extends SceneTree
-## Measures the textures a size pass staged into this project.
+## Measures the textures a build staged into this project.
 ##
-## The host runs this script with two user arguments, the job and the report:
+## The host runs this script with two user arguments, the batch and the report:
 ##
-##     godot --headless --path <project> --script res://measure.gd -- <job> <report>
+##     godot --headless --path <project> --script res://measure.gd -- <batch> <report>
 ##
-## Nothing is decided here either. The job names the assets to measure and where
-## their pixel and coverage dumps go; the class the job is handed to reads the
-## imported textures back and writes the report. A class that is not registered
-## is reported together with the recipe that builds it, because a stale or missing
-## library would otherwise look like a barrier that measured nothing.
+## Nothing is decided here either. The batch names every map's jobs and where
+## their pixel and coverage dumps go; the class the batch is handed to reads the
+## imported textures back and writes one report per job. A batch of one job is the
+## same form, so a caller that measures a single plan takes this path too. A class
+## that is not registered is reported together with the recipe that builds it,
+## because a stale or missing library would otherwise look like a barrier that
+## measured nothing.
 
 ## The extension class that measures imported textures.
 const IMAGES := "ForgeGodotImages"
@@ -20,7 +22,7 @@ func _init() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	if arguments.size() < 2:
 		push_error(
-			"forge-godot: expected the job and the report path, got %d argument(s)"
+			"forge-godot: expected the batch and the report path, got %d argument(s)"
 			% arguments.size()
 		)
 		quit(2)

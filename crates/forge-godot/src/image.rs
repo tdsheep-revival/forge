@@ -1,10 +1,12 @@
 //! The exported class that measures imported textures for the size passes.
 //!
-//! One run is one measurement barrier. The host stages the assets a pass wants
-//! to measure into a throwaway project, imports them, and runs this class with
-//! the job and the report path. The class loads each asset as the engine imported
-//! it, dumps its pixels and its coverage plane, and records the size of the
-//! imported texture — the bytes the delivery actually costs.
+//! One run is one measurement barrier, and a barrier carries the jobs of every
+//! map a build is optimizing: the host stages the assets the paused passes want
+//! to measure into one throwaway project, imports it, and runs this class with
+//! the batch and the report path. The class loads each asset as the engine
+//! imported it, dumps its pixels and its coverage plane, and records the size of
+//! the imported texture — the bytes the delivery actually costs. A batch of one
+//! job is the same form, so a single-plan caller takes this path too.
 //!
 //! The dumps are the only way image data crosses the process boundary: the job
 //! names an absolute file per dump, the class writes it there, and the pipeline
@@ -29,7 +31,7 @@ use godot::classes::image::Format;
 use godot::classes::{Image, ProjectSettings, Resource, ResourceLoader, Texture2D};
 use godot::prelude::*;
 use tdsheep_forge::optimize::measure::{
-    CONTRACT_VERSION, MeasureJob, MeasureReport, MeasureTarget, MeasuredAsset,
+    CONTRACT_VERSION, MeasureBatch, MeasureBatchReport, MeasureReport, MeasureTarget, MeasuredAsset,
 };
 
 /// Exit code of a barrier that measured everything it was asked to.
@@ -54,10 +56,10 @@ pub struct ForgeGodotImages {
 
 #[godot_api]
 impl ForgeGodotImages {
-    /// Measures the assets of the job at `job_path` and writes `report_path`.
+    /// Measures the assets of the batch at `job_path` and writes `report_path`.
     ///
     /// Returns [`SUCCESS`] when every asset was measured, [`FAILURE`] when any
-    /// of them could not be, and [`CONTRACT_MISMATCH`] when the job speaks a
+    /// of them could not be, and [`CONTRACT_MISMATCH`] when the batch speaks a
     /// revision this library was not built for. Both paths may be `res://` paths
     /// or paths on disk.
     #[func]
@@ -75,38 +77,48 @@ impl ForgeGodotImages {
     }
 }
 
-/// One barrier, from the job it read to the report it wrote.
+/// One barrier, from the batch it read to the report it wrote.
 fn run(job_path: &Path, report_path: &Path) -> Result<i32, String> {
-    let job: MeasureJob = read_job(job_path)?;
-    let project = job.project_dir.clone();
-    let mut assets = Vec::with_capacity(job.targets.len());
+    let batch = read_batch(job_path)?;
+    let mut reports = Vec::with_capacity(batch.jobs.len());
     let mut failed = false;
-    for target in &job.targets {
-        let measured = measure_asset(&project, target);
-        if measured.error.is_some() {
-            failed = true;
+    for job in &batch.jobs {
+        let mut assets = Vec::with_capacity(job.targets.len());
+        for target in &job.targets {
+            let measured = measure_asset(&job.project_dir, target);
+            if measured.error.is_some() {
+                failed = true;
+            }
+            assets.push(measured);
         }
-        assets.push(measured);
-    }
-    let report = MeasureReport {
-        contract: CONTRACT_VERSION,
-        assets,
-    };
-    for asset in &report.assets {
-        if let Some(error) = &asset.error {
-            godot_error!("{}: {error}", asset.path);
+        for asset in &assets {
+            if let Some(error) = &asset.error {
+                godot_error!("{}: {error}", asset.path);
+            }
         }
+        reports.push(MeasureReport {
+            contract: CONTRACT_VERSION,
+            resource: job.resource.clone(),
+            assets,
+        });
     }
-    write_report(report_path, &report)?;
+    write_report(
+        report_path,
+        &MeasureBatchReport {
+            contract: CONTRACT_VERSION,
+            reports,
+        },
+    )?;
     Ok(if failed { FAILURE } else { SUCCESS })
 }
 
-/// Reads the measurement job at `path`.
+/// Reads the measurement batch at `path`.
 ///
 /// The revision is checked before the body is interpreted, so a library older
-/// than the job it was handed fails with a message that names the recipe which
-/// rebuilds it instead of reading the job wrongly.
-fn read_job(path: &Path) -> Result<MeasureJob, String> {
+/// than the batch it was handed fails with a message that names the recipe which
+/// rebuilds it instead of reading the batch wrongly. A batch of one job is the
+/// same form, so a single-plan caller goes through the same code.
+fn read_batch(path: &Path) -> Result<MeasureBatch, String> {
     let bytes = fs::read(path).map_err(|error| {
         format!(
             "could not read the measurement job {}: {error}",
@@ -137,7 +149,7 @@ fn read_job(path: &Path) -> Result<MeasureJob, String> {
 }
 
 /// Writes the measurement report at `path`.
-fn write_report(path: &Path, report: &MeasureReport) -> Result<(), String> {
+fn write_report(path: &Path, report: &MeasureBatchReport) -> Result<(), String> {
     let target = path.display();
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)

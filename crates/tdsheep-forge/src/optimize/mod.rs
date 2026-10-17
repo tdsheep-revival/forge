@@ -62,11 +62,12 @@
 //! # Measurement
 //!
 //! A pass never guesses what a texture looks like in the engine. [`pipeline`]
-//! stages the assets into a throwaway project, has the engine import them, and
-//! has the engine dump their pixels and their coverage planes through
-//! [`crate::export::host::measure`]; [`measure`] holds the comparison and the
-//! recorded gates. A barrier runs only when raster content changed, so pruning
-//! and sharing are accounted for by the measurements already taken.
+//! stages the assets into the build's one throwaway project, has the engine
+//! import them, and has the engine dump their pixels and their coverage planes
+//! through [`crate::export::host::measure_batch`]; [`measure`] holds the
+//! comparison and the recorded gates. A pass that needs no measurement never
+//! asks for one, and a pass that does asks at its own barrier, which the build
+//! runs once for every plan at once.
 //!
 //! # Rejection
 //!
@@ -272,6 +273,13 @@ pub enum OptimizeError {
     /// The engine could not be driven for a measurement barrier.
     #[error("{0}")]
     Export(#[from] ExportError),
+    /// The build's shared measurement barrier failed.
+    ///
+    /// One barrier measures every map's assets in one engine run, so a barrier
+    /// that cannot run fails every map that was waiting on it. The detail names
+    /// the job it failed on.
+    #[error("the build's shared measurement barrier failed: {0}")]
+    Batch(String),
     /// A measurement could not be compared.
     #[error("{0}")]
     Measure(#[from] measure::MeasureError),

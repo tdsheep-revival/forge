@@ -38,7 +38,7 @@ use std::collections::BTreeMap;
 use framewright::core::geometry::Rect;
 
 use super::measure::CoveragePlane;
-use super::pipeline::{BarrierEntry, Change, Outcome, State, remap_definitions};
+use super::pipeline::{BarrierEntry, Change, Outcome, State, Step, remap_definitions};
 use super::{CROP_PADDING, MAXIMUM_CROP_AREA, OptimizeError, rewrite_svg};
 use crate::compile::map::{MapAsset, digest};
 use crate::wire;
@@ -87,7 +87,7 @@ pub fn cropped_view(bounds: Rect, raster_scale: f64, box_px: [u32; 4]) -> Option
 }
 
 /// Crops the transparent border of every texture that has one worth removing.
-pub(super) fn crop(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
+pub(super) fn crop<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
     let mut candidates: Vec<Candidate> = Vec::new();
     for (index, asset) in state.plan.assets.iter().enumerate() {
         let path = state.path_of(asset);
@@ -109,48 +109,53 @@ pub(super) fn crop(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
         });
     }
     if candidates.is_empty() {
-        return Ok(Outcome::default());
+        return Ok(Step::Done(Outcome::default()));
     }
     let entries: Vec<BarrierEntry> = candidates
         .iter()
         .map(|candidate| BarrierEntry::of(state, &candidate.asset))
         .collect();
-    let measured = state.measure(&entries)?;
-    let mut outcome = Outcome::default();
-    for (candidate, measurement) in candidates.into_iter().zip(measured) {
-        let [_, _, width, height] = candidate.box_px;
-        if measurement.width != width || measurement.height != height {
-            outcome.rejected += 1;
-            state.changes.push(Change::Refused {
-                asset: candidate.path_before,
-                reason: format!(
-                    "the engine imported the cropped texture as {}x{} instead of {width}x{height}",
-                    measurement.width, measurement.height
-                ),
-            });
-            continue;
-        }
-        let previous = state.plan.assets[candidate.index].key.clone();
-        let mut asset = candidate.asset;
-        // A cropped asset the delivery publishes as pixels carries the pixels of the
-        // cropped markup; a markup asset stays markup.
-        if asset.format.is_raster() {
-            asset.raster = super::resolution::stored_pixels(state, &asset);
-        }
-        let key = asset.key.clone();
-        let view = view_values(asset.bounds);
-        state.replace_asset(candidate.index, asset, measurement);
-        remap_definitions(state.plan, &BTreeMap::from([(previous, Some(key))]));
-        outcome.changed_assets += 1;
-        outcome.accepted += 1;
-        let asset = state.path_of(&state.plan.assets[candidate.index]);
-        state.changes.push(Change::Cropped {
-            asset,
-            box_px: candidate.box_px,
-            view,
-        });
-    }
-    Ok(outcome)
+    Ok(state.barrier(
+        entries,
+        Box::new(move |state, measured| {
+            let mut outcome = Outcome::default();
+            for (candidate, measurement) in candidates.into_iter().zip(measured) {
+                let [_, _, width, height] = candidate.box_px;
+                if measurement.width != width || measurement.height != height {
+                    outcome.rejected += 1;
+                    state.changes.push(Change::Refused {
+                        asset: candidate.path_before,
+                        reason: format!(
+                            "the engine imported the cropped texture as {}x{} instead of \
+                             {width}x{height}",
+                            measurement.width, measurement.height
+                        ),
+                    });
+                    continue;
+                }
+                let previous = state.plan.assets[candidate.index].key.clone();
+                let mut asset = candidate.asset;
+                // A cropped asset the delivery publishes as pixels carries the pixels
+                // of the cropped markup; a markup asset stays markup.
+                if asset.format.is_raster() {
+                    asset.raster = super::resolution::stored_pixels(state, &asset);
+                }
+                let key = asset.key.clone();
+                let view = view_values(asset.bounds);
+                state.replace_asset(candidate.index, asset, measurement);
+                remap_definitions(state.plan, &BTreeMap::from([(previous, Some(key))]));
+                outcome.changed_assets += 1;
+                outcome.accepted += 1;
+                let asset = state.path_of(&state.plan.assets[candidate.index]);
+                state.changes.push(Change::Cropped {
+                    asset,
+                    box_px: candidate.box_px,
+                    view,
+                });
+            }
+            Ok(outcome)
+        }),
+    ))
 }
 
 /// One cropped asset waiting for the engine to confirm it.

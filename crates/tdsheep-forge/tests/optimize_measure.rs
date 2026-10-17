@@ -7,6 +7,8 @@
 //! is the only part that needs Godot, and it is the part that proves the dumps
 //! the pipeline reads really come from the engine's own import.
 
+use std::path::PathBuf;
+
 use image::{Rgba, RgbaImage};
 use tdsheep_forge::optimize::measure::{
     self, CoveragePlane, Gates, ImageError, ImageErrorReference, acceptable, image_error, resample,
@@ -271,6 +273,7 @@ fn the_engine_measures_the_textures_it_imported() {
     };
     let job = measure::MeasureJob {
         contract: measure::CONTRACT_VERSION,
+        resource: String::from("m1"),
         project_dir: project.clone(),
         targets: vec![target.clone()],
     };
@@ -297,4 +300,61 @@ fn the_engine_measures_the_textures_it_imported() {
         covered[2] < measured.width && covered[3] < measured.height,
         "{covered:?}"
     );
+}
+
+/// Returns one job of the batch's wire form.
+fn job(resource: &str, path: &str) -> measure::MeasureJob {
+    measure::MeasureJob {
+        contract: measure::CONTRACT_VERSION,
+        resource: resource.to_string(),
+        project_dir: PathBuf::from("/tmp/measure-project"),
+        targets: vec![measure::MeasureTarget {
+            path: path.to_string(),
+            pixels: PathBuf::from("/tmp/pixels.png"),
+            coverage: PathBuf::from("/tmp/coverage.png"),
+        }],
+    }
+}
+
+#[test]
+fn the_measurement_batch_round_trips_through_its_wire_form() {
+    // One barrier carries every map's jobs and one report answers each of them.
+    let batch = measure::MeasureBatch {
+        contract: measure::CONTRACT_VERSION,
+        jobs: vec![
+            job("m1", "res://framewright/maps/m1/symbols/a.svg"),
+            job("m2", "res://framewright/maps/m2/symbols/b.png"),
+        ],
+    };
+    let encoded = serde_json::to_string(&batch).expect("the batch encodes");
+    let decoded: measure::MeasureBatch = serde_json::from_str(&encoded).expect("the batch decodes");
+    assert_eq!(decoded, batch);
+
+    let report = measure::MeasureBatchReport {
+        contract: measure::CONTRACT_VERSION,
+        reports: vec![measure::MeasureReport {
+            contract: measure::CONTRACT_VERSION,
+            resource: String::from("m1"),
+            assets: vec![measure::MeasuredAsset {
+                path: String::from("res://framewright/maps/m1/symbols/a.svg"),
+                width: 16,
+                height: 12,
+                imported_bytes: 768,
+                pixels: PathBuf::from("/tmp/pixels.png"),
+                coverage: PathBuf::from("/tmp/coverage.png"),
+                error: None,
+            }],
+        }],
+    };
+    let encoded = serde_json::to_string(&report).expect("the report encodes");
+    let decoded: measure::MeasureBatchReport =
+        serde_json::from_str(&encoded).expect("the report decodes");
+    assert_eq!(decoded, report);
+
+    // A field the engine does not know, or a missing one, is a failure rather
+    // than a job that quietly measured nothing.
+    let unknown = encoded.replace("\"reports\"", "\"report\"");
+    assert!(serde_json::from_str::<measure::MeasureBatchReport>(&unknown).is_err());
+    let missing = encoded.replace("\"resource\":\"m1\",", "");
+    assert!(serde_json::from_str::<measure::MeasureBatchReport>(&missing).is_err());
 }

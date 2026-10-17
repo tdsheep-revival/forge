@@ -1,20 +1,27 @@
-//! One throwaway Godot project per scene export.
+//! One throwaway Godot project per scene export, and one for a build's
+//! measurement barriers.
 //!
 //! The engine never runs in the delivery and never in the checkout: a job is
 //! exported inside its own staging project, which holds the tracked host
 //! project, the delivered runtime layer, the built extension library and the
 //! job's own assets. The project is created from scratch, so nothing a previous
 //! run imported can leak into this one, and the produced scene is read back
-//! from it before the project disappears.
+//! from it before the project disappears. A build's measurement barriers share
+//! one further project for the whole build, so each barrier imports and measures
+//! every map's assets in one run.
 //!
-//! The engine is invoked twice. `--editor --import --quit` imports every
-//! resource the scene resolves, with a deadline of fifteen minutes; the
-//! bootstrap script then builds, saves, reloads and inspects the scene, with a
-//! deadline of ten minutes. Both runs are supervised: a child that outlives its
-//! deadline is terminated and reaped, its streams are drained continuously so a
-//! chatty engine cannot deadlock on a full pipe, and its output is inspected
-//! for engine errors, because the engine reports script and resource failures
-//! on its streams and still exits zero.
+//! The engine is invoked twice per scene, and once per measurement barrier. A
+//! scene export imports every resource the scene resolves with
+//! `--editor --import --quit` (deadline fifteen minutes) and then runs the
+//! bootstrap script, which builds, saves, reloads and inspects the scene
+//! (deadline ten minutes). A measurement barrier imports the whole measurement
+//! project once and reads every map's textures back in one script run, so a
+//! build that optimizes a corpus runs the engine per barrier and not per barrier
+//! per map. Every run is supervised: a child that outlives its deadline is
+//! terminated and reaped, its streams are drained continuously so a chatty
+//! engine cannot deadlock on a full pipe, and its output is inspected for
+//! engine errors, because the engine reports script and resource failures on its
+//! streams and still exits zero.
 //!
 //! What the report claims is verified here. Every file it names must exist
 //! inside the project with the digest it recorded, the report must carry the
@@ -34,7 +41,7 @@ use super::{
 };
 use crate::build::fingerprint;
 use crate::delivery::runtime::RUNTIME_FILES;
-use crate::optimize::measure::{self, MeasureJob, MeasureReport};
+use crate::optimize::measure::{self, MeasureBatch, MeasureBatchReport, MeasureJob, MeasureReport};
 use crate::wire;
 
 /// Deadline of the import pass, in seconds.
@@ -51,9 +58,9 @@ pub const JOB_NAME: &str = "forge-job.json";
 pub const REPORT_NAME: &str = "forge-report.json";
 /// Script the engine runs to build the scene.
 pub const BOOTSTRAP_SCRIPT: &str = "res://bootstrap.gd";
-/// Name of the measurement job inside a measurement project.
+/// Name of the measurement batch inside a measurement project.
 pub const MEASURE_JOB_NAME: &str = "forge-measure.json";
-/// Name of the measurement report inside a measurement project.
+/// Name of the measurement batch report inside a measurement project.
 pub const MEASURE_REPORT_NAME: &str = "forge-measure-report.json";
 /// Script the engine runs to measure a project's textures.
 pub const MEASURE_SCRIPT: &str = "res://measure.gd";
@@ -145,12 +152,15 @@ fn write_host_project(project: &Path) -> Result<(), ExportError> {
     write_staged(&project.join(MEASURE_FILE), HOST_MEASURE)
 }
 
-/// Creates the throwaway project one measurement barrier runs in.
+/// Creates the throwaway project a build's measurement barriers run in.
 ///
 /// A measurement project holds the tracked host project and nothing else: the
 /// engine imports the assets a barrier stages into it, and the measurement pass
 /// reads them back. It is created from scratch, because a project that survived
-/// an earlier run would be read as if this run had imported it.
+/// an earlier run would be read as if this run had imported it. One project
+/// serves every barrier of a build — each map stages its assets below its own
+/// resource directory, so the maps never collide — and it is removed with the
+/// build's staging directory.
 pub fn create_measure_project(project: &Path) -> Result<(), ExportError> {
     recreate(project)?;
     write_host_project(project)
@@ -163,6 +173,9 @@ pub fn create_measure_project(project: &Path) -> Result<(), ExportError> {
 /// without the extension, because the editor's first import of a project that
 /// loads a GDExtension crashes the installed engine; the extension is installed
 /// for the measurement pass itself, which reads the imported textures back.
+///
+/// A barrier is a batch: this is the batch of one job, which is what a caller
+/// that measures a single plan — and the integration tests — drive.
 pub fn measure(
     tools: &GodotTools,
     project: &Path,
@@ -185,15 +198,56 @@ pub fn measure_with_deadlines(
     import_deadline: Duration,
     measure_deadline: Duration,
 ) -> Result<MeasureReport, ExportError> {
-    write_measure_job(project, job)?;
+    let batch = MeasureBatch {
+        contract: measure::CONTRACT_VERSION,
+        jobs: vec![job.clone()],
+    };
+    let mut reports =
+        measure_batch_with_deadlines(tools, project, &batch, import_deadline, measure_deadline)?;
+    reports.pop().ok_or_else(|| {
+        ExportError::Report(String::from("the measurement barrier answered no jobs"))
+    })
+}
+
+/// Runs one build's measurement barrier.
+///
+/// The batch's jobs are the assets of every map that paused at this barrier,
+/// staged into the project by [`materialize_asset`] before this runs. The engine
+/// imports the whole project once and reads every job's textures back in one
+/// run, so a build runs the engine per barrier instead of per barrier per map.
+/// The result is one report per job, in the batch's order.
+pub fn measure_batch(
+    tools: &GodotTools,
+    project: &Path,
+    batch: &MeasureBatch,
+) -> Result<Vec<MeasureReport>, ExportError> {
+    measure_batch_with_deadlines(
+        tools,
+        project,
+        batch,
+        Duration::from_secs(IMPORT_DEADLINE_SECONDS),
+        Duration::from_secs(MEASURE_DEADLINE_SECONDS),
+    )
+}
+
+/// Runs one build's measurement barrier with explicit deadlines.
+pub fn measure_batch_with_deadlines(
+    tools: &GodotTools,
+    project: &Path,
+    batch: &MeasureBatch,
+    import_deadline: Duration,
+    measure_deadline: Duration,
+) -> Result<Vec<MeasureReport>, ExportError> {
+    write_measure_batch(project, batch)?;
+    remove_measure_report(project)?;
     remove_extension(project)?;
     run_import(tools, project, import_deadline)?;
     install_extension(project, &tools.library)?;
     register_extension(project)?;
     run_measure(tools, project, measure_deadline)?;
-    let report = read_measure_report(project)?;
-    verify_measure_report(job, &report)?;
-    Ok(report)
+    let report = read_measure_batch_report(project)?;
+    verify_measure_batch(batch, &report)?;
+    Ok(report.reports)
 }
 
 /// Removes the extension a previous barrier installed.
@@ -215,10 +269,25 @@ fn remove_extension(project: &Path) -> Result<(), ExportError> {
     Ok(())
 }
 
-/// Writes the measurement job into the project as stable JSON.
-fn write_measure_job(project: &Path, job: &MeasureJob) -> Result<(), ExportError> {
+/// Removes a previous barrier's report.
+///
+/// The engine writes the report at the end of its run, so a report that
+/// survived an earlier barrier is not this barrier's answer: a barrier that
+/// dies before writing must be read as a failure instead of as the previous
+/// barrier's measurements.
+fn remove_measure_report(project: &Path) -> Result<(), ExportError> {
+    let path = project.join(MEASURE_REPORT_NAME);
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(io_error(&path, error)),
+    }
+}
+
+/// Writes the measurement batch into the project as stable JSON.
+fn write_measure_batch(project: &Path, batch: &MeasureBatch) -> Result<(), ExportError> {
     let path = project.join(MEASURE_JOB_NAME);
-    let bytes = wire::stable_json(job).map_err(|error| ExportError::Io {
+    let bytes = wire::stable_json(batch).map_err(|error| ExportError::Io {
         path: path.display().to_string(),
         source: io::Error::other(error),
     })?;
@@ -241,8 +310,8 @@ fn run_measure(tools: &GodotTools, project: &Path, deadline: Duration) -> Result
     ensure_success(&command_line(&tools.godot, &arguments), &run)
 }
 
-/// Reads the measurement report the engine wrote.
-fn read_measure_report(project: &Path) -> Result<MeasureReport, ExportError> {
+/// Reads the measurement batch report the engine wrote.
+fn read_measure_batch_report(project: &Path) -> Result<MeasureBatchReport, ExportError> {
     let path = project.join(MEASURE_REPORT_NAME);
     let hint = "the extension library may be missing or outdated; build it with `just build-godot`";
     let bytes = read_staged(&path).map_err(|error| ExportError::ReportRead {
@@ -255,10 +324,44 @@ fn read_measure_report(project: &Path) -> Result<MeasureReport, ExportError> {
     })
 }
 
+/// Verifies a batched measurement report against the batch it answers.
+///
+/// The jobs of one barrier share one engine run, so the report is checked as a
+/// whole: it has to answer every job, in the batch's order, and each job's
+/// report has to hold up on its own. The failure names the job it happened on,
+/// because that is the job a build reports as the one that failed.
+fn verify_measure_batch(
+    batch: &MeasureBatch,
+    report: &MeasureBatchReport,
+) -> Result<(), ExportError> {
+    if report.contract != measure::CONTRACT_VERSION {
+        return Err(ExportError::Report(format!(
+            "the measurement report speaks contract {} but this build speaks {}; \
+             build the extension with `just build-godot`",
+            report.contract,
+            measure::CONTRACT_VERSION
+        )));
+    }
+    if report.reports.len() != batch.jobs.len() {
+        return Err(ExportError::Report(format!(
+            "the measurement report answered {} jobs but the barrier holds {}",
+            report.reports.len(),
+            batch.jobs.len()
+        )));
+    }
+    for (job, report) in batch.jobs.iter().zip(&report.reports) {
+        verify_measure_report(job, report).map_err(|error| {
+            ExportError::Report(format!("the job for {} failed: {error}", job.resource))
+        })?;
+    }
+    Ok(())
+}
+
 /// Verifies a measurement report against the job it answers.
 ///
-/// A report that names another asset, or another dump, is not a measurement of
-/// this barrier, and a dump that is not on disk is not a measurement at all.
+/// A report that names another resource, another asset or another dump is not a
+/// measurement of this job, and a dump that is not on disk is not a measurement
+/// at all.
 fn verify_measure_report(job: &MeasureJob, report: &MeasureReport) -> Result<(), ExportError> {
     if report.contract != measure::CONTRACT_VERSION {
         return Err(ExportError::Report(format!(
@@ -266,6 +369,12 @@ fn verify_measure_report(job: &MeasureJob, report: &MeasureReport) -> Result<(),
              build the extension with `just build-godot`",
             report.contract,
             measure::CONTRACT_VERSION
+        )));
+    }
+    if report.resource != job.resource {
+        return Err(ExportError::Report(format!(
+            "the measurement report answers for '{}' where the job asked for '{}'",
+            report.resource, job.resource
         )));
     }
     if report.assets.len() != job.targets.len() {

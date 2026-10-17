@@ -8,6 +8,12 @@
 //! through staging, records provenance and reuses unchanged work the same way
 //! for every recipe.
 //!
+//! A recipe also decides how its resources are converted: one at a time, or as
+//! one batch through [`RecipePlan::convert_all`]. The maps recipe converts its
+//! maps together, because the size passes share one engine measurement project
+//! for a whole build; a recipe whose conversions are independent keeps the
+//! default and converts one at a time.
+//!
 //! A recipe is a stateless value looked up by name, so the orchestrator can
 //! treat a build of one recipe and a build of `all` identically.
 
@@ -96,6 +102,27 @@ pub trait RecipePlan: Sync {
         tools: &Tools,
         entry: &ResourceEntry,
     ) -> Result<Converted, String>;
+
+    /// Converts every resource of one recipe that needs converting.
+    ///
+    /// The results are aligned with `entries`, and the build publishes each one
+    /// exactly as it would publish a single conversion. The default converts one
+    /// resource at a time; a recipe whose conversions share an expensive boundary
+    /// overrides this to convert the whole batch at once. The maps recipe shares
+    /// one engine measurement project for a whole build, so it converts its maps
+    /// together and runs the engine once per barrier instead of once per barrier
+    /// per map.
+    fn convert_all(
+        &self,
+        context: &BuildContext<'_>,
+        tools: &Tools,
+        entries: &[ResourceEntry],
+    ) -> Vec<Result<Converted, String>> {
+        entries
+            .iter()
+            .map(|entry| self.convert(context, tools, entry))
+            .collect()
+    }
 
     /// Renders this recipe's delivered catalog.
     fn catalog(

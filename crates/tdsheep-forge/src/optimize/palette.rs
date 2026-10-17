@@ -81,7 +81,7 @@ use quantette::deps::palette::Srgb;
 use quantette::{ImageRef, PaletteBuf, PaletteSize, Pipeline, QuantizeMethod};
 
 use super::measure::{Gates, ImageError, MeasuredAsset};
-use super::pipeline::{BarrierEntry, Change, Outcome, State, remap_definitions};
+use super::pipeline::{BarrierEntry, Change, Outcome, State, Step, remap_definitions};
 use super::{
     MAXIMUM_PALETTE_SIZE, MINIMUM_PALETTE_AREA, OptimizeError, PALETTE_COLORS, PALETTE_P99,
     PALETTE_RMSE, PALETTE_TRAINING_ALPHA, PALETTE_TRAINING_SAMPLES,
@@ -89,7 +89,7 @@ use super::{
 use crate::compile::map::{MapAsset, MapAssetFormat, digest_bytes};
 
 /// Replaces the color of every eligible texture with a palette it trains.
-pub(super) fn quantize(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
+pub(super) fn quantize<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
     let mut candidates: Vec<Candidate> = Vec::new();
     let mut refusals: Vec<(String, String, Option<u64>, Option<u64>)> = Vec::new();
     for index in 0..state.plan.assets.len() {
@@ -126,7 +126,7 @@ pub(super) fn quantize(state: &mut State<'_>) -> Result<Outcome, OptimizeError> 
         });
     }
     if candidates.is_empty() {
-        return Ok(outcome);
+        return Ok(Step::Done(outcome));
     }
     let entries: Vec<BarrierEntry> = candidates
         .iter()
@@ -135,52 +135,56 @@ pub(super) fn quantize(state: &mut State<'_>) -> Result<Outcome, OptimizeError> 
             path: candidate.path.clone(),
         })
         .collect();
-    let measured = state.measure(&entries)?;
-    for (candidate, measurement) in candidates.into_iter().zip(measured) {
-        let delivered = state.path_of(&state.plan.assets[candidate.index]);
-        // The artwork is drawn at the size of the texture the sprite reads, so a
-        // candidate the engine imported at another size would move it: that is a
-        // refusal, not a smaller delivery.
-        let declared = candidate.pixels.dimensions();
-        if (measurement.width, measurement.height) != declared {
-            outcome.rejected += 1;
-            state.changes.push(Change::PaletteRejected {
-                asset: delivered,
-                reason: format!(
-                    "the engine imported the quantized texture as {}x{} instead of {}x{}",
-                    measurement.width, measurement.height, declared.0, declared.1
-                ),
-                error: None,
-                bytes: Some(candidate.bytes),
-                previous_bytes: Some(candidate.previous_bytes),
-            });
-            continue;
-        }
-        let error = state.compare(&delivered, &measurement)?;
-        if passes(&error, &state.options.gates) {
-            outcome.accepted += 1;
-            outcome.changed_assets += 1;
-            adopt(state, &candidate, measurement);
-            let asset = state.path_of(&state.plan.assets[candidate.index]);
-            state.changes.push(Change::Palette {
-                asset,
-                colors: PALETTE_COLORS,
-                error,
-                bytes: candidate.bytes,
-                previous_bytes: candidate.previous_bytes,
-            });
-        } else {
-            outcome.rejected += 1;
-            state.changes.push(Change::PaletteRejected {
-                asset: delivered,
-                reason: String::from("the quantized texture is outside the recorded gates"),
-                error: Some(error),
-                bytes: Some(candidate.bytes),
-                previous_bytes: Some(candidate.previous_bytes),
-            });
-        }
-    }
-    Ok(outcome)
+    Ok(state.barrier(
+        entries,
+        Box::new(move |state, measured| {
+            for (candidate, measurement) in candidates.into_iter().zip(measured) {
+                let delivered = state.path_of(&state.plan.assets[candidate.index]);
+                // The artwork is drawn at the size of the texture the sprite reads, so a
+                // candidate the engine imported at another size would move it: that is a
+                // refusal, not a smaller delivery.
+                let declared = candidate.pixels.dimensions();
+                if (measurement.width, measurement.height) != declared {
+                    outcome.rejected += 1;
+                    state.changes.push(Change::PaletteRejected {
+                        asset: delivered,
+                        reason: format!(
+                            "the engine imported the quantized texture as {}x{} instead of {}x{}",
+                            measurement.width, measurement.height, declared.0, declared.1
+                        ),
+                        error: None,
+                        bytes: Some(candidate.bytes),
+                        previous_bytes: Some(candidate.previous_bytes),
+                    });
+                    continue;
+                }
+                let error = state.compare(&delivered, &measurement)?;
+                if passes(&error, &state.options.gates) {
+                    outcome.accepted += 1;
+                    outcome.changed_assets += 1;
+                    adopt(state, &candidate, measurement);
+                    let asset = state.path_of(&state.plan.assets[candidate.index]);
+                    state.changes.push(Change::Palette {
+                        asset,
+                        colors: PALETTE_COLORS,
+                        error,
+                        bytes: candidate.bytes,
+                        previous_bytes: candidate.previous_bytes,
+                    });
+                } else {
+                    outcome.rejected += 1;
+                    state.changes.push(Change::PaletteRejected {
+                        asset: delivered,
+                        reason: String::from("the quantized texture is outside the recorded gates"),
+                        error: Some(error),
+                        bytes: Some(candidate.bytes),
+                        previous_bytes: Some(candidate.previous_bytes),
+                    });
+                }
+            }
+            Ok(outcome)
+        }),
+    ))
 }
 
 /// One quantized texture waiting for the engine to measure it.

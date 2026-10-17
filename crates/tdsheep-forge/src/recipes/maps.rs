@@ -15,8 +15,10 @@ use super::{Converted, RecipePlan, Tools, file_name};
 use crate::build::BuildError;
 use crate::build::context::{BuildContext, Profile, Recipe};
 use crate::build::provenance::{self, Options};
+use crate::compile::map::MapPlan;
 use crate::delivery::catalog::CatalogRow;
 use crate::delivery::{DeliveredFile, DeliveryError, map};
+use crate::export::GodotTools;
 use crate::manifest::{self, ManifestError, ResourceEntry};
 use crate::{compile, export, optimize, wire};
 
@@ -87,56 +89,80 @@ impl RecipePlan for Maps {
         tools: &Tools,
         entry: &ResourceEntry,
     ) -> Result<Converted, String> {
-        let paths = context.paths;
-        let source = paths.source_path(&entry.resource_id);
-        if !source.is_file() {
-            return Err(format!(
-                "Source SWF is missing: {}",
-                provenance::relative_display(&source, &paths.assets)
-            ));
+        self.convert_all(context, tools, std::slice::from_ref(entry))
+            .pop()
+            .unwrap_or_else(|| Err(String::from("the map conversion produced no result")))
+    }
+
+    /// Converts every map that needs converting, sharing one measurement project.
+    ///
+    /// A map's size passes are decided by what the engine measured, and every
+    /// pass that needs a measurement would otherwise run the engine for its own
+    /// map alone. Compiling every map first and running the chain over the whole
+    /// corpus makes each barrier one engine run instead of one per map, so the
+    /// number of engine runs no longer grows with the number of maps. What each
+    /// map delivers is unchanged: its passes see the same order, the same
+    /// measurements and the same gates.
+    fn convert_all(
+        &self,
+        context: &BuildContext<'_>,
+        tools: &Tools,
+        entries: &[ResourceEntry],
+    ) -> Vec<Result<Converted, String>> {
+        let mut results: Vec<Option<Result<Converted, String>>> =
+            (0..entries.len()).map(|_| None).collect();
+        let godot = match tools.godot() {
+            Ok(godot) => godot,
+            Err(error) => {
+                let message = error.to_string();
+                return entries.iter().map(|_| Err(message.clone())).collect();
+            }
+        };
+        // Compile every map before anything is measured: the corpus' plans are
+        // what the barriers run over, and a source that cannot be compiled fails
+        // on its own without holding the rest back.
+        let mut plans: Vec<(usize, MapPlan)> = Vec::with_capacity(entries.len());
+        for (index, entry) in entries.iter().enumerate() {
+            match compile(context, entry) {
+                Ok(plan) => plans.push((index, plan)),
+                Err(message) => results[index] = Some(Err(message)),
+            }
         }
-        let bytes = fs::read(&source).map_err(|error| error.to_string())?;
-        let document =
-            framewright::source::Document::load(&bytes).map_err(|error| error.to_string())?;
-        let file = file_name(&source);
-        let mut plan =
-            compile::map::compile_map(&document, &entry.resource_id, &entry.keys, &file, &bytes)
-                .map_err(|error| error.to_string())?;
-        // The size passes run before the scene is built, because they decide what
-        // the scene draws: a pruned asset has no node, a shared one is drawn by
-        // more of them, and a reduced or cropped texture is drawn at the scale and
-        // position its own view rect now describes.
-        let optimization = optimize::OptimizeOptions::new(MAX_ZOOM);
-        let report = optimize::pipeline::run(
-            &mut plan,
-            tools.godot().map_err(|error| error.to_string())?,
-            context.namespace,
-            &optimization,
-            &context.paths.staging_root(),
-        )
-        .map_err(|error| error.to_string())?;
-        for row in &report.passes {
-            println!("        {}", row.line(&entry.resource_id));
+        if !plans.is_empty() {
+            let optimization = optimize::OptimizeOptions::new(MAX_ZOOM);
+            let mut compiled: Vec<&mut MapPlan> = plans.iter_mut().map(|(_, plan)| plan).collect();
+            let reports = optimize::pipeline::run_batch(
+                &mut compiled,
+                godot,
+                context.namespace,
+                &optimization,
+                &context.paths.staging_root(),
+            );
+            match reports {
+                Ok(reports) => {
+                    for ((index, mut plan), report) in plans.into_iter().zip(reports) {
+                        results[index] = Some(match report {
+                            Ok(report) => {
+                                deliver(context, godot, &entries[index], &mut plan, &report)
+                            }
+                            Err(error) => Err(error.to_string()),
+                        });
+                    }
+                }
+                // A staging area that cannot be created is nobody's map in
+                // particular: it fails every map the build was about to convert.
+                Err(error) => {
+                    let message = error.to_string();
+                    for (index, _) in plans {
+                        results[index] = Some(Err(message.clone()));
+                    }
+                }
+            }
         }
-        println!("        {}", report.line(&entry.resource_id));
-        let artifacts = map::convert_scene(
-            tools.godot().map_err(|error| error.to_string())?,
-            &mut plan,
-            context.namespace,
-            &context.paths.staging_root(),
-        )
-        .map_err(|error| error.to_string())?;
-        let diagnostics = wire::to_value(&plan.diagnostics).map_err(|error| error.to_string())?;
-        let mut intermediates = artifacts.intermediates;
-        intermediates.push(DeliveredFile {
-            relative: OPTIMIZATION_JOURNAL.to_string(),
-            bytes: wire::stable_json(&report).map_err(|error| error.to_string())?,
-        });
-        Ok(Converted {
-            files: artifacts.files,
-            intermediates,
-            diagnostics,
-        })
+        results
+            .into_iter()
+            .map(|result| result.unwrap_or_else(|| Err(String::from("the map was not converted"))))
+            .collect()
     }
 
     fn catalog(
@@ -148,4 +174,59 @@ impl RecipePlan for Maps {
     ) -> Result<Vec<u8>, DeliveryError> {
         map::render_catalog(context.namespace, rows, previous, keep)
     }
+}
+
+/// Compiles one map's source into the plan the size passes run over.
+fn compile(context: &BuildContext<'_>, entry: &ResourceEntry) -> Result<MapPlan, String> {
+    let paths = context.paths;
+    let source = paths.source_path(&entry.resource_id);
+    if !source.is_file() {
+        return Err(format!(
+            "Source SWF is missing: {}",
+            provenance::relative_display(&source, &paths.assets)
+        ));
+    }
+    let bytes = fs::read(&source).map_err(|error| error.to_string())?;
+    let document =
+        framewright::source::Document::load(&bytes).map_err(|error| error.to_string())?;
+    let file = file_name(&source);
+    compile::map::compile_map(&document, &entry.resource_id, &entry.keys, &file, &bytes)
+        .map_err(|error| error.to_string())
+}
+
+/// Builds the scene one optimized plan describes and collects what it delivers.
+///
+/// The size passes ran before this, because they decide what the scene draws: a
+/// pruned asset has no node, a shared one is drawn by more of them, and a
+/// reduced or cropped texture is drawn at the scale and position its own view
+/// rect now describes.
+fn deliver(
+    context: &BuildContext<'_>,
+    tools: &GodotTools,
+    entry: &ResourceEntry,
+    plan: &mut MapPlan,
+    report: &optimize::pipeline::OptimizeReport,
+) -> Result<Converted, String> {
+    for row in &report.passes {
+        println!("        {}", row.line(&entry.resource_id));
+    }
+    println!("        {}", report.line(&entry.resource_id));
+    let artifacts = map::convert_scene(
+        tools,
+        plan,
+        context.namespace,
+        &context.paths.staging_root(),
+    )
+    .map_err(|error| error.to_string())?;
+    let diagnostics = wire::to_value(&plan.diagnostics).map_err(|error| error.to_string())?;
+    let mut intermediates = artifacts.intermediates;
+    intermediates.push(DeliveredFile {
+        relative: OPTIMIZATION_JOURNAL.to_string(),
+        bytes: wire::stable_json(report).map_err(|error| error.to_string())?,
+    });
+    Ok(Converted {
+        files: artifacts.files,
+        intermediates,
+        diagnostics,
+    })
 }

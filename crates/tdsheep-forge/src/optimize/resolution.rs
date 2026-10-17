@@ -75,7 +75,7 @@
 use std::collections::BTreeMap;
 
 use super::measure::{self, CoveragePlane};
-use super::pipeline::{AssetFacts, BarrierEntry, Change, Outcome, State, remap_definitions};
+use super::pipeline::{AssetFacts, BarrierEntry, Change, Outcome, State, Step, remap_definitions};
 use super::{
     DENSITY_FACTORS, MINIMUM_DENSITY, MINIMUM_DENSITY_AREA, OptimizeError, SvgHeader, rewrite_svg,
     svg_header,
@@ -83,7 +83,7 @@ use super::{
 use crate::compile::map::{MapAsset, digest};
 
 /// Reduces the density of every eligible background texture.
-pub(super) fn reduce(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
+pub(super) fn reduce<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
     let mut trials: Vec<Trial> = Vec::new();
     for (index, asset) in state.plan.assets.iter().enumerate() {
         let path = state.path_of(asset);
@@ -117,7 +117,7 @@ pub(super) fn reduce(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
         }
     }
     if trials.is_empty() {
-        return Ok(Outcome::default());
+        return Ok(Step::Done(Outcome::default()));
     }
     let entries: Vec<BarrierEntry> = trials
         .iter()
@@ -126,40 +126,44 @@ pub(super) fn reduce(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
             path: trial.path.clone(),
         })
         .collect();
-    let measured = state.measure(&entries)?;
-    let mut decided: BTreeMap<usize, bool> = BTreeMap::new();
-    let mut outcome = Outcome::default();
-    for (trial, measurement) in trials.into_iter().zip(measured) {
-        if decided.contains_key(&trial.index) {
-            // An asset whose stronger candidate passed is done: the pass takes
-            // the smallest texture that passes and stops.
-            continue;
-        }
-        let delivered = state.path_of(&state.plan.assets[trial.index]);
-        let (error, patches) = compare(state, &delivered, &trial, &measurement)?;
-        if !trial.gated || passes(&error, patches.as_ref(), &state.options.gates) {
-            decided.insert(trial.index, true);
-            outcome.accepted += 1;
-            outcome.changed_assets += 1;
-            adopt(state, &trial, measurement);
-            let asset = state.path_of(&state.plan.assets[trial.index]);
-            state.changes.push(Change::Reduced {
-                asset,
-                factor: trial.factor,
-                error,
-                patches,
-            });
-        } else {
-            outcome.rejected += 1;
-            state.changes.push(Change::Rejected {
-                asset: delivered,
-                factor: trial.factor,
-                error,
-                patches,
-            });
-        }
-    }
-    Ok(outcome)
+    Ok(state.barrier(
+        entries,
+        Box::new(move |state, measured| {
+            let mut decided: BTreeMap<usize, bool> = BTreeMap::new();
+            let mut outcome = Outcome::default();
+            for (trial, measurement) in trials.into_iter().zip(measured) {
+                if decided.contains_key(&trial.index) {
+                    // An asset whose stronger candidate passed is done: the pass
+                    // takes the smallest texture that passes and stops.
+                    continue;
+                }
+                let delivered = state.path_of(&state.plan.assets[trial.index]);
+                let (error, patches) = compare(state, &delivered, &trial, &measurement)?;
+                if !trial.gated || passes(&error, patches.as_ref(), &state.options.gates) {
+                    decided.insert(trial.index, true);
+                    outcome.accepted += 1;
+                    outcome.changed_assets += 1;
+                    adopt(state, &trial, measurement);
+                    let asset = state.path_of(&state.plan.assets[trial.index]);
+                    state.changes.push(Change::Reduced {
+                        asset,
+                        factor: trial.factor,
+                        error,
+                        patches,
+                    });
+                } else {
+                    outcome.rejected += 1;
+                    state.changes.push(Change::Rejected {
+                        asset: delivered,
+                        factor: trial.factor,
+                        error,
+                        patches,
+                    });
+                }
+            }
+            Ok(outcome)
+        }),
+    ))
 }
 
 /// One candidate density a pass measured.

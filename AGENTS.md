@@ -103,7 +103,9 @@ pipeline, which stays the production path until the cutover commit.
   delivery publishes, base64 encoded because the job is JSON.
 - This slice is the map baseline plus the first size pass family. A map
   conversion compiles the display list and then runs the recorded pass chain
-  over the typed plan before the scene is built: `01-unused-prune` removes the
+  over the typed plan before the scene is built, with the whole corpus compiled
+  first and every plan's chain driven together, barrier by barrier, so the
+  engine boundary is shared: `01-unused-prune` removes the
   assets no node draws, `02-shared` merges assets that materialize to the same
   bytes at the same geometry, `04-resolution` lowers a `bg`/`mg` texture's
   density to the factor the recorded density rule chooses and keeps it only when
@@ -123,13 +125,20 @@ pipeline, which stays the production path until the cutover commit.
   every recorded gate. A part is drawn in the node's own space, which is where
   the sprite that drew the whole asset placed it, so a split lands exactly where
   the one texture did.
-- The chain measures what it decides. `optimize::pipeline` stages assets into a
-  throwaway project, the engine imports them, and `forge-godot`'s image class
-  dumps each texture's pixels and coverage plane; `optimize::measure` holds the
+- The chain measures what it decides, and it measures the whole corpus at once.
+  A build optimizes every map through one throwaway project: a pass that needs a
+  measurement hands the driver its assets, and the driver imports every map's
+  pending assets and measures them in a single engine run per barrier, so the
+  engine runs O(barriers) times instead of once per barrier per map.
+  `forge-godot`'s image class reads the batch and dumps each texture's pixels
+  and coverage plane (the wire form is `optimize::measure::{MeasureBatch,
+  MeasureJob, MeasureBatchReport, MeasureReport}`); `optimize::measure` holds the
   comparison (premultiplied black and white composites, local blocks and
   magnified detail patches) and the recorded gates (`1.25`, `5.0`, `3.0`,
   `0.6`, and `2` for a compressed candidate). A candidate is staged as its own
   file, so a rejection has nothing to restore: the plan keeps the asset it had.
+  A plan's own pass failure is that plan's failure; a barrier that cannot run at
+  all names the job it failed on and fails every map that was waiting on it.
   Each map's journal is delivered as the readable
   `intermediate/maps/<id>/optimization.json`, and the pass rows are recorded in
   the delivered diagnostics as well.

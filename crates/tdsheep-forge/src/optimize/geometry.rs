@@ -100,7 +100,7 @@ use std::time::Duration;
 use image::RgbaImage;
 
 use super::measure::{self, ImageError, MeasuredAsset};
-use super::pipeline::{AssetFacts, BarrierEntry, Change, Outcome, State, remap_definitions};
+use super::pipeline::{AssetFacts, BarrierEntry, Change, Outcome, State, Step, remap_definitions};
 use super::{
     CURVE_TOLERANCE, GEOMETRY_LAYERS, MAXIMUM_CURVE_SEGMENTS, MAXIMUM_DETAIL_AREA,
     MAXIMUM_GEOMETRY_PARTS, MAXIMUM_POLYGON_COMMANDS, MAXIMUM_POLYGON_POINTS, MINIMUM_POLYGON_AREA,
@@ -141,7 +141,7 @@ const PATH_ATTRIBUTES: [&str; 11] = [
 const DEFINITION_ELEMENTS: [&str; 3] = ["linearGradient", "radialGradient", "stop"];
 
 /// Splits the artwork of every eligible background symbol into its parts.
-pub(super) fn split(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
+pub(super) fn split<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
     let mut outcome = Outcome::default();
     let mut candidates: Vec<Candidate> = Vec::new();
     for index in 0..state.plan.assets.len() {
@@ -172,49 +172,55 @@ pub(super) fn split(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
         }
     }
     if candidates.is_empty() {
-        return Ok(outcome);
+        return Ok(Step::Done(outcome));
     }
-    let measured = measure_candidates(state, &candidates)?;
-    let mut accepted: Vec<Candidate> = Vec::new();
-    let mut accepted_measurements: Vec<CandidateMeasurement> = Vec::new();
-    for (candidate, measurement) in candidates.into_iter().zip(measured) {
-        let delivered = state.path_of(&state.plan.assets[candidate.index]);
-        let Some(assembly) = measurement.assembly.as_ref() else {
-            outcome.rejected += 1;
-            state.changes.push(Change::Refused {
-                asset: delivered,
-                reason: String::from("the engine did not measure the assembled candidate"),
-            });
-            continue;
-        };
-        let (error, patches) = compare(state, &candidate, &delivered, assembly)?;
-        if !passes(&error, patches.as_ref(), &state.options.gates) {
-            outcome.rejected += 1;
-            state.changes.push(Change::GeometryRejected {
-                asset: delivered,
-                polygons: candidate.polygons(),
-                details: candidate.details(),
-                error,
-                patches,
-            });
-            continue;
-        }
-        outcome.accepted += 1;
-        outcome.changed_assets += 1;
-        state.changes.push(Change::Geometry {
-            asset: delivered,
-            polygons: candidate.polygons(),
-            details: candidate.details(),
-            error,
-            patches,
-        });
-        accepted.push(candidate);
-        accepted_measurements.push(measurement);
-    }
-    if !accepted.is_empty() {
-        apply(state, &accepted, &accepted_measurements);
-    }
-    Ok(outcome)
+    let (entries, slots) = candidate_entries(state, &candidates);
+    Ok(state.barrier(
+        entries,
+        Box::new(move |state, measured| {
+            let measured = candidate_measurements(state, &candidates, slots, measured);
+            let mut accepted: Vec<Candidate> = Vec::new();
+            let mut accepted_measurements: Vec<CandidateMeasurement> = Vec::new();
+            for (candidate, measurement) in candidates.into_iter().zip(measured) {
+                let delivered = state.path_of(&state.plan.assets[candidate.index]);
+                let Some(assembly) = measurement.assembly.as_ref() else {
+                    outcome.rejected += 1;
+                    state.changes.push(Change::Refused {
+                        asset: delivered,
+                        reason: String::from("the engine did not measure the assembled candidate"),
+                    });
+                    continue;
+                };
+                let (error, patches) = compare(state, &candidate, &delivered, assembly)?;
+                if !passes(&error, patches.as_ref(), &state.options.gates) {
+                    outcome.rejected += 1;
+                    state.changes.push(Change::GeometryRejected {
+                        asset: delivered,
+                        polygons: candidate.polygons(),
+                        details: candidate.details(),
+                        error,
+                        patches,
+                    });
+                    continue;
+                }
+                outcome.accepted += 1;
+                outcome.changed_assets += 1;
+                state.changes.push(Change::Geometry {
+                    asset: delivered,
+                    polygons: candidate.polygons(),
+                    details: candidate.details(),
+                    error,
+                    patches,
+                });
+                accepted.push(candidate);
+                accepted_measurements.push(measurement);
+            }
+            if !accepted.is_empty() {
+                apply(state, &accepted, &accepted_measurements);
+            }
+            Ok(outcome)
+        }),
+    ))
 }
 
 /// Whether one candidate passes every recorded gate.
@@ -305,11 +311,16 @@ fn candidate(state: &State<'_>, index: usize) -> Result<Offer, OptimizeError> {
     }))
 }
 
-/// Measures every candidate's assembly and every raster part it delivers.
-fn measure_candidates(
-    state: &mut State<'_>,
+/// Returns the assets one candidate batch measures, with their slots.
+///
+/// Every candidate is measured twice over: its assembled document, and every
+/// raster part it delivers. The slots record which measurement belongs to which
+/// candidate, so a barrier's answers can be distributed back without a second
+/// look at the engine.
+fn candidate_entries(
+    state: &State<'_>,
     candidates: &[Candidate],
-) -> Result<Vec<CandidateMeasurement>, OptimizeError> {
+) -> (Vec<BarrierEntry>, Vec<Slot>) {
     let mut entries: Vec<BarrierEntry> = Vec::new();
     let mut slots: Vec<Slot> = Vec::new();
     for (position, candidate) in candidates.iter().enumerate() {
@@ -341,7 +352,16 @@ fn measure_candidates(
             });
         }
     }
-    let measured = state.measure(&entries)?;
+    (entries, slots)
+}
+
+/// Distributes one barrier's answers over the candidates they belong to.
+fn candidate_measurements(
+    state: &State<'_>,
+    candidates: &[Candidate],
+    slots: Vec<Slot>,
+    measured: Vec<MeasuredAsset>,
+) -> Vec<CandidateMeasurement> {
     let mut result: Vec<CandidateMeasurement> = (0..candidates.len())
         .map(|_| CandidateMeasurement::default())
         .collect();
@@ -358,7 +378,7 @@ fn measure_candidates(
             }
         }
     }
-    Ok(result)
+    result
 }
 
 /// Compares one assembled candidate against the texture it would replace.

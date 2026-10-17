@@ -10,9 +10,12 @@
 //! Every resource converts and publishes independently: one broken source records
 //! its failure under `intermediate/failures/`, keeps the previously delivered
 //! bundle, its catalog entry and its place in the ownership ledger, and the run
-//! reports a nonzero exit after converting everything else. Cleanup removes only
-//! the files the ledger claims, so a hand-written file in the delivery is never
-//! touched.
+//! reports a nonzero exit after converting everything else. A recipe's resources
+//! are converted in two phases — the reuse gate first, then the recipe's own
+//! batch — so a recipe whose conversions share an expensive boundary pays for it
+//! once, while every resource still publishes and records on its own. Cleanup
+//! removes only the files the ledger claims, so a hand-written file in the
+//! delivery is never touched.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -29,7 +32,7 @@ use super::{BuildError, BuildReport, Outcome, Status, publish};
 use crate::delivery::catalog::CatalogRow;
 use crate::delivery::{ROOT_NAMESPACE, runtime};
 use crate::manifest::{self, ResourceEntry};
-use crate::recipes::{self, RecipePlan, Tools};
+use crate::recipes::{self, Converted, RecipePlan, Tools};
 use crate::wire;
 
 /// Schema of the ownership ledger.
@@ -245,10 +248,85 @@ fn run_recipe(
     }
 
     let previous_owned = previous.recipes.get(&name).cloned().unwrap_or_default();
+    // The reuse gate runs first, over every selected resource: a resource whose
+    // record still matches is not converted at all. Everything else is converted
+    // as one batch, so a recipe whose conversions share an expensive boundary —
+    // the maps recipe shares one engine measurement project for the whole build —
+    // pays for it once instead of once per resource.
+    let mut conversions: Vec<Option<Conversion>> = (0..selected.len()).map(|_| None).collect();
+    let mut prepared: Vec<Prepared> = Vec::new();
+    for (index, entry) in selected.iter().enumerate() {
+        if !context.options.force
+            && let Some((record, diagnostics)) = reusable_record(context, plan, entry)
+        {
+            // A resource that is reused is not failing, whatever an earlier run
+            // left behind in the failure directory.
+            clear_failure(context.paths, &name, &entry.resource_id);
+            println!("REUSED  {name}/{}", entry.resource_id);
+            conversions[index] = Some(Conversion {
+                outcome: Outcome {
+                    recipe: name.clone(),
+                    resource: entry.resource_id.clone(),
+                    status: Status::Reused,
+                    files: record.files.keys().cloned().collect(),
+                    error: None,
+                },
+                diagnostics: Some(diagnostics),
+            });
+            continue;
+        }
+        match fingerprint_resource(context, plan, entry) {
+            Ok((fingerprints, consumed)) => prepared.push(Prepared {
+                index,
+                fingerprints,
+                consumed,
+            }),
+            Err(message) => {
+                conversions[index] =
+                    Some(failed(context.paths, &name, &entry.resource_id, message));
+            }
+        }
+    }
+
+    let batch: Vec<ResourceEntry> = prepared
+        .iter()
+        .map(|prepared| selected[prepared.index].clone())
+        .collect();
+    for (prepared, converted) in prepared
+        .into_iter()
+        .zip(plan.convert_all(context, tools, &batch))
+    {
+        let index = prepared.index;
+        let entry = &selected[index];
+        conversions[index] = Some(match converted {
+            Ok(converted) => match publish(context, plan, entry, prepared, converted) {
+                Ok((files, diagnostics)) => Conversion {
+                    outcome: Outcome {
+                        recipe: name.clone(),
+                        resource: entry.resource_id.clone(),
+                        status: Status::Ok,
+                        files: files.into_keys().collect(),
+                        error: None,
+                    },
+                    diagnostics: Some(diagnostics),
+                },
+                Err(message) => failed(context.paths, &name, &entry.resource_id, message),
+            },
+            Err(message) => failed(context.paths, &name, &entry.resource_id, message),
+        });
+    }
+
     let mut produced: BTreeSet<String> = BTreeSet::new();
     let mut rows: Vec<CatalogRow> = Vec::with_capacity(selected.len());
-    for entry in &selected {
-        let conversion = convert_resource(context, plan, tools, entry);
+    for (entry, conversion) in selected.iter().zip(conversions) {
+        let conversion = conversion.unwrap_or_else(|| {
+            failed(
+                context.paths,
+                &name,
+                &entry.resource_id,
+                String::from("the resource was not converted"),
+            )
+        });
         if conversion.outcome.status != Status::Error {
             produced.extend(conversion.outcome.files.iter().cloned());
         }
@@ -351,63 +429,32 @@ struct Conversion {
     diagnostics: Option<Value>,
 }
 
-/// Converts, reuses or fails one resource, recording the outcome either way.
-fn convert_resource(
-    context: &BuildContext<'_>,
-    plan: &'static dyn RecipePlan,
-    tools: &Tools,
-    entry: &ResourceEntry,
-) -> Conversion {
-    let name = plan.name();
-    let resource = entry.resource_id.clone();
-    if !context.options.force
-        && let Some((record, diagnostics)) = reusable_record(context, plan, entry)
-    {
-        // A resource that is reused is not failing, whatever an earlier run left
-        // behind in the failure directory.
-        clear_failure(context.paths, name, &resource);
-        println!("REUSED  {name}/{resource}");
-        return Conversion {
-            outcome: Outcome {
-                recipe: name.to_string(),
-                resource,
-                status: Status::Reused,
-                files: record.files.keys().cloned().collect(),
-                error: None,
-            },
-            diagnostics: Some(diagnostics),
-        };
-    }
+/// One resource's conversion, prepared before its batch runs.
+///
+/// The fingerprints are computed from the source and the options alone, so a
+/// whole batch can be prepared before any of it converts.
+struct Prepared {
+    /// The resource's position among the selected resources.
+    index: usize,
+    /// The fingerprints the conversion records.
+    fingerprints: Fingerprints,
+    /// The inputs the conversion consumed.
+    consumed: BTreeMap<String, String>,
+}
 
-    match attempt(context, plan, tools, entry) {
-        Ok((files, diagnostics)) => {
-            clear_failure(context.paths, name, &resource);
-            println!("OK      {name}/{resource}: {} file(s)", files.len());
-            Conversion {
-                outcome: Outcome {
-                    recipe: name.to_string(),
-                    resource,
-                    status: Status::Ok,
-                    files: files.into_keys().collect(),
-                    error: None,
-                },
-                diagnostics: Some(diagnostics),
-            }
-        }
-        Err(message) => {
-            record_failure(context.paths, name, &resource, &message);
-            eprintln!("FAILED  {name}/{resource}: {message}");
-            Conversion {
-                outcome: Outcome {
-                    recipe: name.to_string(),
-                    resource,
-                    status: Status::Error,
-                    files: Vec::new(),
-                    error: Some(message),
-                },
-                diagnostics: None,
-            }
-        }
+/// Records one resource's failure, leaving its previous delivery in place.
+fn failed(paths: &BuildPaths, recipe: &str, resource: &str, message: String) -> Conversion {
+    record_failure(paths, recipe, resource, &message);
+    eprintln!("FAILED  {recipe}/{resource}: {message}");
+    Conversion {
+        outcome: Outcome {
+            recipe: recipe.to_string(),
+            resource: resource.to_string(),
+            status: Status::Error,
+            files: Vec::new(),
+            error: Some(message),
+        },
+        diagnostics: None,
     }
 }
 
@@ -443,16 +490,15 @@ fn reusable_record(
     Some((record.clone(), record.diagnostics))
 }
 
-/// Converts one resource and publishes everything it delivers.
+/// Reads one resource's source and fingerprints the conversion it would run.
 ///
-/// The delivered bundle is published before the record, so a failure leaves the
-/// previous files and the previous record untouched.
-fn attempt(
+/// Nothing is converted here: the batch decides what runs, and this is the part
+/// every conversion needs regardless of how its recipe batches.
+fn fingerprint_resource(
     context: &BuildContext<'_>,
     plan: &'static dyn RecipePlan,
-    tools: &Tools,
     entry: &ResourceEntry,
-) -> Result<(BTreeMap<String, String>, Value), String> {
+) -> Result<(Fingerprints, BTreeMap<String, String>), String> {
     let paths = context.paths;
     let source = paths.source_path(&entry.resource_id);
     if !source.is_file() {
@@ -465,8 +511,21 @@ fn attempt(
     let consumed = BTreeMap::from([("swf".to_string(), fingerprint::sha256_bytes(&bytes))]);
     let fingerprints = resource_fingerprints(context, plan, entry, &consumed)
         .map_err(|error| error.to_string())?;
+    Ok((fingerprints, consumed))
+}
 
-    let converted = plan.convert(context, tools, entry)?;
+/// Publishes one converted resource and records everything it delivered.
+///
+/// The delivered bundle is published before the record, so a failure leaves the
+/// previous files and the previous record untouched.
+fn publish(
+    context: &BuildContext<'_>,
+    plan: &'static dyn RecipePlan,
+    entry: &ResourceEntry,
+    prepared: Prepared,
+    converted: Converted,
+) -> Result<(BTreeMap<String, String>, Value), String> {
+    let paths = context.paths;
     let delivery_root = paths.delivery_root();
     let delivered = publish::publish_delivery(
         &delivery_root,
@@ -494,12 +553,12 @@ fn attempt(
     let record = ConversionRecord {
         recipe: plan.name().to_string(),
         resource: entry.resource_id.clone(),
-        artwork_fingerprint: fingerprints.artwork,
-        catalog_fingerprint: fingerprints.catalog,
-        build_fingerprint: fingerprints.build,
+        artwork_fingerprint: prepared.fingerprints.artwork,
+        catalog_fingerprint: prepared.fingerprints.catalog,
+        build_fingerprint: prepared.fingerprints.build,
         compiler_identity: context.compiler_identity.to_string(),
-        options: Some(fingerprints.options),
-        consumed,
+        options: Some(prepared.fingerprints.options),
+        consumed: prepared.consumed,
         files: files.clone(),
         diagnostics: converted.diagnostics.clone(),
         toolchain: context.toolchain.clone(),
@@ -510,6 +569,13 @@ fn attempt(
         &record,
     )
     .map_err(|error| error.to_string())?;
+    clear_failure(paths, plan.name(), &entry.resource_id);
+    println!(
+        "OK      {}/{}: {} file(s)",
+        plan.name(),
+        entry.resource_id,
+        files.len()
+    );
     Ok((files, converted.diagnostics))
 }
 

@@ -74,6 +74,7 @@ fn scratch_candidates() {
     }
     let job = measure::MeasureJob {
         contract: measure::CONTRACT_VERSION,
+        resource: String::from("m1"),
         project_dir: project.clone(),
         targets,
     };

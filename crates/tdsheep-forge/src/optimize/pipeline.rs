@@ -1,9 +1,9 @@
-//! Driving the size pass chain over one map plan.
+//! Driving the size pass chain over the plans of one build.
 //!
 //! The pipeline owns the only things every pass needs and none of them should
-//! create: the throwaway project the engine imports the map's textures into, the
-//! pixel dumps the passes measure, and the measurements already taken. It
-//! materializes assets, runs a measurement barrier when raster content changed,
+//! create: the one throwaway project the engine imports the build's textures
+//! into, the pixel dumps the passes measure, and the measurements already taken.
+//! It materializes assets, runs a measurement barrier when a pass needs one,
 //! calls the passes in their recorded order, and returns the journal of what
 //! every pass decided.
 //!
@@ -11,17 +11,36 @@
 //!
 //! A barrier stages a set of assets into the project, has the engine import
 //! them, and has the engine dump each one's pixels and coverage plane. Barriers
-//! are the expensive part, so there are only three, and each is skipped when
-//! nothing it would measure changed:
+//! are the expensive part of a build, and they are shared by the whole corpus:
+//! a pass does not run the engine itself, it hands the driver the assets it needs
+//! measured ([`State::barrier`]), and the driver measures every plan's pending
+//! assets in one engine run per barrier. A build therefore runs the engine
+//! O(barriers) times, whatever the number of plans, instead of once per barrier
+//! per plan.
 //!
-//! 1. the baseline, which measures every asset of the plan as compiled,
-//! 2. the candidates, which measures the reduced-density trials of
-//!    `04-resolution`,
-//! 3. the final state, which measures what the passes actually delivered.
+//! Each pass that reads the engine pauses at its own barrier and resumes with
+//! its own measurements:
 //!
-//! `01-unused-prune` and `02-shared` change which assets exist, never what a
+//! - `00-baseline` measures every asset of every plan as compiled,
+//! - `03-geometry` measures each candidate's assembled document and every raster
+//!   part it delivers,
+//! - `04-resolution` measures the density trials of that pass,
+//! - `05-crop` measures the cropped textures,
+//! - `07-palette` and `08-format` measure the candidates their rules built.
+//!
+//! A pass with nothing to measure never pauses, so it costs no engine run at all,
+//! and `01-unused-prune` and `02-shared` change which assets exist, never what a
 //! surviving asset contains, so their rows are accounted for from the baseline
-//! measurements instead of by another engine run.
+//! measurements instead of by another barrier.
+//!
+//! # Scheduling
+//!
+//! [`run_batch`] drives every plan together, one barrier at a time: a wave runs
+//! each unfinished plan's passes until they finish or pause, measures everything
+//! the paused passes asked for in one engine run, and resumes them. Each plan's
+//! own semantics are exactly what a single-plan chain would do — the passes run
+//! in the recorded order, each one sees what the previous one delivered, and a
+//! plan's failure is its own — only the scheduling differs.
 //!
 //! # Facts
 //!
@@ -41,8 +60,8 @@ use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 
 use super::measure::{
-    self, CONTRACT_VERSION as MEASURE_CONTRACT, CoveragePlane, Gates, ImageError, MeasureJob,
-    MeasureTarget, MeasuredAsset,
+    self, CONTRACT_VERSION as MEASURE_CONTRACT, CoveragePlane, Gates, ImageError, MeasureBatch,
+    MeasureJob, MeasureReport, MeasureTarget, MeasuredAsset,
 };
 use super::{
     OPTIMIZATION_VERSION, OptimizeError, OptimizeOptions, PASS_CHAIN, crop, format, geometry,
@@ -55,10 +74,13 @@ use crate::compile::map::{
 };
 use crate::delivery::map::{SYMBOLS_DIRECTORY, asset_spec};
 use crate::delivery::namespace_path;
-use crate::export::{GodotTools, host};
+use crate::export::{ExportError, GodotTools, host};
 
 /// One pass this slice runs, at its place in the recorded chain.
-type PassFn = fn(&mut State<'_>) -> Result<Outcome, OptimizeError>;
+///
+/// A pass either decides on its own, or pauses at the build's measurement
+/// barrier and decides once its measurements are back (see [`Step`]).
+type PassFn = for<'a> fn(&mut State<'a>) -> Result<Step<'a>, OptimizeError>;
 
 /// The implemented passes, addressed by their index in
 /// [`PASS_CHAIN`](super::PASS_CHAIN).
@@ -68,8 +90,8 @@ type PassFn = fn(&mut State<'_>) -> Result<Outcome, OptimizeError>;
 /// is recorded exactly once.
 const STAGES: [Option<PassFn>; PASS_CHAIN.len()] = [
     Some(baseline),
-    Some(unused::prune),
-    Some(shared::merge),
+    Some(prune),
+    Some(merge),
     Some(geometry::split),
     Some(resolution::reduce),
     Some(crop::crop),
@@ -78,6 +100,16 @@ const STAGES: [Option<PassFn>; PASS_CHAIN.len()] = [
     Some(format::encode),
     None,
 ];
+
+/// Runs the pruning pass, which needs no measurement, straight through.
+fn prune<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
+    Ok(Step::Done(unused::prune(state)?))
+}
+
+/// Runs the sharing pass, which needs no measurement, straight through.
+fn merge<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
+    Ok(Step::Done(shared::merge(state)?))
+}
 
 /// Everything one pass chain measured.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -344,38 +376,262 @@ pub fn run(
     options: &OptimizeOptions,
     staging_root: &Path,
 ) -> Result<OptimizeReport, OptimizeError> {
-    let staging = StagingDirectory::create(staging_root, &format!("optimize-{}", plan.resource))
+    let mut plans = [plan];
+    let mut reports = run_batch(&mut plans, tools, namespace, options, staging_root)?;
+    reports
+        .pop()
+        .ok_or_else(|| OptimizeError::Plan(String::from("the chain reported no plan")))?
+}
+
+/// Runs the recorded chain over every plan of one build.
+///
+/// The barriers are the expensive part of a build, and they are shared: every
+/// plan that has work at a barrier stages its assets into the build's one
+/// measurement project, so the engine imports the project and measures
+/// everything at that barrier in a single run, whatever the number of plans.
+/// Each plan's own semantics are unchanged — its passes run in the recorded
+/// order, each one sees what the previous one delivered, and a plan that has
+/// nothing to measure keeps running straight through.
+///
+/// A plan whose own pass fails is reported as failed on its own, and the plans
+/// that did not fail keep their reports. A barrier that cannot run at all is the
+/// build's failure and fails every plan that was waiting on it.
+///
+/// The results are aligned with `plans`; the outer error is the one failure no
+/// plan owns, namely that the staging area could not be created.
+pub fn run_batch(
+    plans: &mut [&mut MapPlan],
+    tools: &GodotTools,
+    namespace: &str,
+    options: &OptimizeOptions,
+    staging_root: &Path,
+) -> Result<Vec<Result<OptimizeReport, OptimizeError>>, OptimizeError> {
+    let staging = StagingDirectory::create(staging_root, "optimize-corpus")
         .map_err(|error| OptimizeError::io(staging_root, error))?;
     let project = staging.path().join("project");
-    let pixels_dir = staging.path().join("pixels");
+    let pixels = staging.path().join("pixels");
     std::fs::create_dir_all(&project).map_err(|error| OptimizeError::io(&project, error))?;
-    std::fs::create_dir_all(&pixels_dir).map_err(|error| OptimizeError::io(&pixels_dir, error))?;
-    let asset_dir = namespace_path(namespace, &["maps", &plan.resource, SYMBOLS_DIRECTORY])
-        .map_err(|error| OptimizeError::Plan(error.to_string()))?;
+    std::fs::create_dir_all(&pixels).map_err(|error| OptimizeError::io(&pixels, error))?;
     host::create_measure_project(&project)?;
-    let mut state = State {
-        plan,
-        tools,
-        options,
-        project,
-        pixels_dir,
-        asset_dir,
-        assets: BTreeMap::new(),
-        passes: Vec::new(),
-        changes: Vec::new(),
-        barriers: 0,
-        baseline_assets: 0,
-    };
-    state.refresh_facts();
-    resolve_stored_pixels(&mut state)?;
-    for (index, name) in PASS_CHAIN.iter().enumerate() {
-        let Some(pass) = STAGES[index] else {
-            continue;
+    let mut chains: Vec<Chain<'_>> = Vec::with_capacity(plans.len());
+    for plan in plans.iter_mut() {
+        let asset_dir = namespace_path(namespace, &["maps", &plan.resource, SYMBOLS_DIRECTORY])
+            .map_err(|error| OptimizeError::Plan(error.to_string()))?;
+        let mut state = State {
+            plan,
+            tools,
+            options,
+            project: project.clone(),
+            asset_dir,
+            assets: BTreeMap::new(),
+            passes: Vec::new(),
+            changes: Vec::new(),
+            baseline_assets: 0,
         };
-        let outcome = pass(&mut state)?;
-        state.push_row(name, outcome);
+        state.refresh_facts();
+        let mut chain = Chain {
+            state,
+            next: 0,
+            report: None,
+            failure: None,
+        };
+        // Resolving the stored pixels is the plan's own setup: a plan whose
+        // markup cannot be rasterised fails on its own, before it reaches any
+        // barrier.
+        if let Err(error) = resolve_stored_pixels(&mut chain.state) {
+            chain.failure = Some(error);
+        }
+        chains.push(chain);
     }
-    Ok(state.finish())
+    drive(tools, &project, &pixels, &mut chains);
+    Ok(chains.into_iter().map(Chain::into_result).collect())
+}
+
+/// One plan's progress through the recorded chain.
+///
+/// A chain holds the state of one plan across the barriers of a whole build: its
+/// passes run in order, and the one pass that needs a measurement waits for the
+/// build's barrier instead of running the engine itself.
+struct Chain<'a> {
+    /// The state the plan's passes read and rewrite.
+    state: State<'a>,
+    /// The index of the next pass to run.
+    next: usize,
+    /// The chain's journal, once every pass ran.
+    report: Option<OptimizeReport>,
+    /// What went wrong, when something did.
+    failure: Option<OptimizeError>,
+}
+
+impl Chain<'_> {
+    /// Returns whether the chain has nothing left to run.
+    fn finished(&self) -> bool {
+        self.report.is_some() || self.failure.is_some()
+    }
+
+    /// Returns the chain's result, failing with the first thing that went wrong.
+    fn into_result(self) -> Result<OptimizeReport, OptimizeError> {
+        match (self.report, self.failure) {
+            (Some(report), _) => Ok(report),
+            (None, Some(error)) => Err(error),
+            (None, None) => Err(OptimizeError::Plan(String::from(
+                "the size chain ran no pass for this plan",
+            ))),
+        }
+    }
+}
+
+/// One chain's paused pass, waiting on the build's barrier.
+struct Barrier<'a> {
+    /// The resource the paused pass belongs to.
+    resource: String,
+    /// The paused pass's recorded name.
+    pass: &'static str,
+    /// The assets the barrier measures, in the pass's own order.
+    entries: Vec<BarrierEntry>,
+    /// The continuation that applies the measurements to the plan.
+    resume: Resume<'a>,
+}
+
+/// What one pass produced: a measurement, or a pause at the build's barrier.
+pub(super) enum Step<'a> {
+    /// The pass finished with its measurement.
+    Done(Outcome),
+    /// The pass paused; its assets have to be measured before it resumes.
+    Pending(Pending<'a>),
+}
+
+/// A pass that paused at a measurement barrier.
+pub(super) struct Pending<'a> {
+    /// The assets the barrier has to measure, in the pass's own order.
+    pub(super) entries: Vec<BarrierEntry>,
+    /// The continuation that applies the measurements to the plan.
+    pub(super) resume: Resume<'a>,
+}
+
+/// The continuation of a pass that paused at a barrier.
+///
+/// A pass hands the driver the assets it needs measured and the code that
+/// decides once they are; the driver measures every paused pass in one engine
+/// run and calls each continuation with its own measurements.
+pub(super) type Resume<'a> =
+    Box<dyn FnOnce(&mut State<'a>, Vec<MeasuredAsset>) -> Result<Outcome, OptimizeError>>;
+
+/// Runs every chain until it finishes, one barrier at a time.
+///
+/// A wave runs each unfinished chain until it either finishes or pauses at a
+/// barrier; the wave's paused passes are then measured in one engine run and
+/// resumed. A chain that paused is therefore never advanced past the barrier its
+/// measurements are still missing for.
+fn drive<'a>(tools: &GodotTools, project: &Path, pixels: &Path, chains: &mut [Chain<'a>]) {
+    let mut wave = 0_u32;
+    loop {
+        let mut paused: Vec<(usize, Barrier<'a>)> = Vec::new();
+        for (index, chain) in chains.iter_mut().enumerate() {
+            if chain.finished() {
+                continue;
+            }
+            loop {
+                if chain.next == PASS_CHAIN.len() {
+                    chain.report = Some(chain.state.finish());
+                    break;
+                }
+                let position = chain.next;
+                chain.next += 1;
+                let name = PASS_CHAIN[position];
+                let Some(pass) = STAGES[position] else {
+                    continue;
+                };
+                match pass(&mut chain.state) {
+                    Ok(Step::Done(outcome)) => chain.state.push_row(name, outcome),
+                    Ok(Step::Pending(Pending { entries, resume })) => {
+                        paused.push((
+                            index,
+                            Barrier {
+                                resource: chain.state.plan.resource.clone(),
+                                pass: name,
+                                entries,
+                                resume,
+                            },
+                        ));
+                        break;
+                    }
+                    Err(error) => {
+                        chain.failure = Some(error);
+                        break;
+                    }
+                }
+            }
+        }
+        if paused.is_empty() {
+            return;
+        }
+        wave += 1;
+        match measure_wave(tools, project, pixels, wave, &paused) {
+            Ok(reports) => {
+                for ((index, barrier), report) in paused.into_iter().zip(reports) {
+                    let chain = &mut chains[index];
+                    match (barrier.resume)(&mut chain.state, report.assets) {
+                        Ok(outcome) => chain.state.push_row(barrier.pass, outcome),
+                        Err(error) => chain.failure = Some(error),
+                    }
+                }
+            }
+            Err(error) => {
+                // One barrier serves every plan that was waiting on it, so a
+                // barrier that cannot run is reported to all of them.
+                let detail = error.to_string();
+                for chain in chains.iter_mut() {
+                    if !chain.finished() {
+                        chain.failure = Some(OptimizeError::Batch(detail.clone()));
+                    }
+                }
+                return;
+            }
+        }
+    }
+}
+
+/// Measures one wave's assets in one engine pass.
+///
+/// Every paused pass's assets are staged into the build's measurement project,
+/// the engine imports the project once, and the measurement script answers every
+/// job in one run. Each job names the resource it belongs to, so a barrier that
+/// fails reports which map it failed on.
+fn measure_wave(
+    tools: &GodotTools,
+    project: &Path,
+    pixels: &Path,
+    wave: u32,
+    paused: &[(usize, Barrier<'_>)],
+) -> Result<Vec<MeasureReport>, ExportError> {
+    let mut jobs = Vec::with_capacity(paused.len());
+    for (job, (_, barrier)) in paused.iter().enumerate() {
+        for entry in &barrier.entries {
+            host::materialize_asset(tools, project, &asset_spec(&entry.asset, &entry.path))?;
+        }
+        let targets: Vec<MeasureTarget> = barrier
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(position, entry)| MeasureTarget {
+                path: entry.path.clone(),
+                pixels: pixels.join(format!("{wave:03}-{job:03}-{position:03}-pixels.png")),
+                coverage: pixels.join(format!("{wave:03}-{job:03}-{position:03}-coverage.png")),
+            })
+            .collect();
+        jobs.push(MeasureJob {
+            contract: MEASURE_CONTRACT,
+            resource: barrier.resource.clone(),
+            project_dir: project.to_path_buf(),
+            targets,
+        });
+    }
+    let batch = MeasureBatch {
+        contract: MEASURE_CONTRACT,
+        jobs,
+    };
+    host::measure_batch(tools, project, &batch)
 }
 
 /// The state one chain builds up.
@@ -388,8 +644,6 @@ pub(super) struct State<'a> {
     pub(super) options: &'a OptimizeOptions,
     /// The throwaway project the engine imports into.
     project: PathBuf,
-    /// The absolute directory pixel dumps are written to.
-    pixels_dir: PathBuf,
     /// The resource path of the symbol directory.
     pub(super) asset_dir: String,
     /// What is known about each delivered asset, by its resource path.
@@ -398,8 +652,6 @@ pub(super) struct State<'a> {
     passes: Vec<PassReport>,
     /// Every change a pass made.
     pub(super) changes: Vec<Change>,
-    /// How many barriers ran.
-    barriers: u32,
     /// How many assets the plan held before the passes ran.
     baseline_assets: usize,
 }
@@ -454,7 +706,7 @@ impl BarrierEntry {
     }
 }
 
-impl State<'_> {
+impl<'a> State<'a> {
     /// Returns the resource path one plan asset is delivered at.
     pub(super) fn path_of(&self, asset: &MapAsset) -> String {
         format!(
@@ -646,49 +898,15 @@ impl State<'_> {
         }
     }
 
-    /// Materializes one set of assets into the measurement project.
-    pub(super) fn materialize(&mut self, entries: &[BarrierEntry]) -> Result<(), OptimizeError> {
-        for entry in entries {
-            let spec = asset_spec(&entry.asset, &entry.path);
-            host::materialize_asset(self.tools, &self.project, &spec)?;
-        }
-        Ok(())
-    }
-
-    /// Measures one set of assets that is already materialized.
-    pub(super) fn barrier(
-        &mut self,
-        entries: &[BarrierEntry],
-    ) -> Result<Vec<MeasuredAsset>, OptimizeError> {
-        self.barriers += 1;
-        let targets: Vec<MeasureTarget> = entries
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| MeasureTarget {
-                path: entry.path.clone(),
-                pixels: self
-                    .pixels_dir
-                    .join(format!("{:03}-{index:03}-pixels.png", self.barriers)),
-                coverage: self
-                    .pixels_dir
-                    .join(format!("{:03}-{index:03}-coverage.png", self.barriers)),
-            })
-            .collect();
-        let job = MeasureJob {
-            contract: MEASURE_CONTRACT,
-            project_dir: self.project.clone(),
-            targets,
-        };
-        Ok(host::measure(self.tools, &self.project, &job)?.assets)
-    }
-
-    /// Materializes and measures one set of assets in one barrier.
-    pub(super) fn measure(
-        &mut self,
-        entries: &[BarrierEntry],
-    ) -> Result<Vec<MeasuredAsset>, OptimizeError> {
-        self.materialize(entries)?;
-        self.barrier(entries)
+    /// Hands one pass's assets to the build's barrier.
+    ///
+    /// The driver stages them into the build's measurement project, measures
+    /// every paused pass's assets in one engine run, and calls `resume` with
+    /// what came back. A pass therefore never runs the engine itself, and a
+    /// build runs the engine once per barrier instead of once per barrier per
+    /// map.
+    pub(super) fn barrier(&mut self, entries: Vec<BarrierEntry>, resume: Resume<'a>) -> Step<'a> {
+        Step::Pending(Pending { entries, resume })
     }
 
     /// Registers what a barrier measured for one asset path.
@@ -757,7 +975,7 @@ impl State<'_> {
     }
 
     /// Returns the finished journal and completes the plan's diagnostics.
-    fn finish(mut self) -> OptimizeReport {
+    fn finish(&mut self) -> OptimizeReport {
         let before = self.passes.first().cloned();
         let after = self.passes.last().cloned();
         let assets_before = self.baseline_assets;
@@ -847,7 +1065,7 @@ fn resolve_stored_pixels(state: &mut State<'_>) -> Result<(), OptimizeError> {
 }
 
 /// Measures every asset of the plan as it was compiled.
-fn baseline(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
+fn baseline<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
     let entries: Vec<BarrierEntry> = state
         .plan
         .assets
@@ -855,10 +1073,15 @@ fn baseline(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
         .map(|asset| BarrierEntry::of(state, asset))
         .collect();
     state.baseline_assets = entries.len();
-    for measured in state.measure(&entries)? {
-        state.store(measured);
-    }
-    Ok(Outcome::default())
+    Ok(state.barrier(
+        entries,
+        Box::new(|state, measured| {
+            for measured in measured {
+                state.store(measured);
+            }
+            Ok(Outcome::default())
+        }),
+    ))
 }
 
 /// Returns the failure one missing measurement is reported with.

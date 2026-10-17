@@ -439,8 +439,13 @@ fn a_polygon_fill_color_is_a_six_digit_hex_color() {
 fn tools() -> Option<(tdsheep_forge::export::GodotTools, std::path::PathBuf)> {
     std::env::var_os("TDSHEEP_FORGE_GODOT_LIB")?;
     let tools = tdsheep_forge::export::preflight().ok()?;
+    // One directory per call: two engine-backed tests in the same binary would
+    // otherwise share a staging root, and the second one's cleanup would delete
+    // the project the first is still measuring in.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let sequence = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let directory = std::env::temp_dir().join(format!(
-        "tdsheep-forge-optimize-geometry-{}",
+        "tdsheep-forge-optimize-geometry-{}-{sequence}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&directory);
@@ -496,6 +501,8 @@ fn the_chain_draws_the_fixture_square_as_native_geometry() {
         .expect("the chain runs");
 
     let names: Vec<&str> = report.passes.iter().map(|row| row.pass.as_str()).collect();
+    // The chain's rows, in order. `06-coverage` has no implementation yet, so
+    // its row is absent rather than empty.
     assert_eq!(
         names,
         vec![
@@ -504,7 +511,9 @@ fn the_chain_draws_the_fixture_square_as_native_geometry() {
             "02-shared",
             "03-geometry",
             "04-resolution",
-            "05-crop"
+            "05-crop",
+            "07-palette",
+            "08-format"
         ]
     );
 

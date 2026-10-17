@@ -41,12 +41,12 @@ use std::io::Cursor;
 use image::RgbaImage;
 
 use super::measure::MeasuredAsset;
-use super::pipeline::{BarrierEntry, Change, Outcome, State, remap_definitions};
+use super::pipeline::{BarrierEntry, Change, Outcome, State, Step, remap_definitions};
 use super::{MAXIMUM_FORMAT_SIZE, OptimizeError};
 use crate::compile::map::{MapAsset, MapAssetFormat, digest_bytes};
 
 /// Stores every eligible PNG as a lossless WebP when it is smaller.
-pub(super) fn encode(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
+pub(super) fn encode<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
     let mut candidates: Vec<Candidate> = Vec::new();
     let mut refusals: Vec<(String, String, u64, u64)> = Vec::new();
     for index in 0..state.plan.assets.len() {
@@ -79,7 +79,7 @@ pub(super) fn encode(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
         });
     }
     if candidates.is_empty() {
-        return Ok(outcome);
+        return Ok(Step::Done(outcome));
     }
     let entries: Vec<BarrierEntry> = candidates
         .iter()
@@ -88,50 +88,59 @@ pub(super) fn encode(state: &mut State<'_>) -> Result<Outcome, OptimizeError> {
             path: candidate.path.clone(),
         })
         .collect();
-    let measured = state.measure(&entries)?;
-    for (candidate, measurement) in candidates.into_iter().zip(measured) {
-        let delivered = state.path_of(&state.plan.assets[candidate.index]);
-        // A WebP replaces an encoding, not a placement: a candidate the engine
-        // imported at another size would move the artwork, so it is refused.
-        if (measurement.width, measurement.height) != candidate.size {
-            outcome.rejected += 1;
-            state.changes.push(Change::FormatRejected {
-                asset: delivered,
-                reason: format!(
-                    "the engine imported the WebP as {}x{} instead of {}x{}",
-                    measurement.width, measurement.height, candidate.size.0, candidate.size.1
-                ),
-                error: None,
-                bytes: Some(candidate.bytes),
-                previous_bytes: Some(candidate.previous_bytes),
-            });
-            continue;
-        }
-        let error = state.compare(&delivered, &measurement)?;
-        if super::measure::acceptable(&error, &state.options.gates, true) {
-            outcome.accepted += 1;
-            outcome.changed_assets += 1;
-            adopt(state, &candidate, measurement);
-            let asset = state.path_of(&state.plan.assets[candidate.index]);
-            state.changes.push(Change::Formatted {
-                asset,
-                format: MapAssetFormat::Webp.extension().to_string(),
-                error,
-                bytes: candidate.bytes,
-                previous_bytes: candidate.previous_bytes,
-            });
-        } else {
-            outcome.rejected += 1;
-            state.changes.push(Change::FormatRejected {
-                asset: delivered,
-                reason: String::from("the engine's import of the WebP is outside the gates"),
-                error: Some(error),
-                bytes: Some(candidate.bytes),
-                previous_bytes: Some(candidate.previous_bytes),
-            });
-        }
-    }
-    Ok(outcome)
+    Ok(state.barrier(
+        entries,
+        Box::new(move |state, measured| {
+            for (candidate, measurement) in candidates.into_iter().zip(measured) {
+                let delivered = state.path_of(&state.plan.assets[candidate.index]);
+                // A WebP replaces an encoding, not a placement: a candidate the engine
+                // imported at another size would move the artwork, so it is refused.
+                if (measurement.width, measurement.height) != candidate.size {
+                    outcome.rejected += 1;
+                    state.changes.push(Change::FormatRejected {
+                        asset: delivered,
+                        reason: format!(
+                            "the engine imported the WebP as {}x{} instead of {}x{}",
+                            measurement.width,
+                            measurement.height,
+                            candidate.size.0,
+                            candidate.size.1
+                        ),
+                        error: None,
+                        bytes: Some(candidate.bytes),
+                        previous_bytes: Some(candidate.previous_bytes),
+                    });
+                    continue;
+                }
+                let error = state.compare(&delivered, &measurement)?;
+                if super::measure::acceptable(&error, &state.options.gates, true) {
+                    outcome.accepted += 1;
+                    outcome.changed_assets += 1;
+                    adopt(state, &candidate, measurement);
+                    let asset = state.path_of(&state.plan.assets[candidate.index]);
+                    state.changes.push(Change::Formatted {
+                        asset,
+                        format: MapAssetFormat::Webp.extension().to_string(),
+                        error,
+                        bytes: candidate.bytes,
+                        previous_bytes: candidate.previous_bytes,
+                    });
+                } else {
+                    outcome.rejected += 1;
+                    state.changes.push(Change::FormatRejected {
+                        asset: delivered,
+                        reason: String::from(
+                            "the engine's import of the WebP is outside the gates",
+                        ),
+                        error: Some(error),
+                        bytes: Some(candidate.bytes),
+                        previous_bytes: Some(candidate.previous_bytes),
+                    });
+                }
+            }
+            Ok(outcome)
+        }),
+    ))
 }
 
 /// One lossless WebP waiting for the engine to measure it.

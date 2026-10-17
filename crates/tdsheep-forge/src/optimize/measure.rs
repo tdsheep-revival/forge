@@ -53,11 +53,14 @@
 //!
 //! # The engine protocol
 //!
-//! [`MeasureJob`] and [`MeasureReport`] are the wire contract of one measurement
-//! barrier, in the same shape the scene export uses: absolute output paths for
-//! the dumps, project-relative resource paths for the assets, and a contract
-//! revision that makes a stale extension library fail with the recipe that
-//! rebuilds it.
+//! [`MeasureJob`] and [`MeasureReport`] are the wire contract one resource's
+//! share of a barrier speaks, in the same shape the scene export uses: absolute
+//! output paths for the dumps, project-relative resource paths for the assets,
+//! and a contract revision that makes a stale extension library fail with the
+//! recipe that rebuilds it. [`MeasureBatch`] and [`MeasureBatchReport`] are what
+//! a barrier really carries: one job per map that had work at it, and one report
+//! per job. The engine is therefore asked once per barrier for the whole build,
+//! not once per barrier per map.
 
 use std::path::PathBuf;
 
@@ -591,14 +594,24 @@ fn local_rmse(error: &[f32], width: u32, height: u32) -> f64 {
 }
 
 /// Contract revision of the measurement wire form.
-pub const CONTRACT_VERSION: u32 = 1;
+///
+/// Revision 2 is the batched form: one barrier carries the jobs of every map a
+/// build is optimizing, and the engine answers with one report per job.
+pub const CONTRACT_VERSION: u32 = 2;
 
-/// One measurement barrier's request.
+/// One measurement barrier's request for one resource.
+///
+/// A job is one map's share of a barrier: the assets that map's paused pass
+/// staged, in the pass's own order. A build's barrier holds one job per map that
+/// had work at it, so the engine is asked for everything a barrier has to
+/// measure in one run.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct MeasureJob {
     /// Contract revision the job was written with.
     pub contract: u32,
+    /// The resource whose assets the job measures.
+    pub resource: String,
     /// The project directory the engine runs in.
     pub project_dir: PathBuf,
     /// The assets to measure.
@@ -617,12 +630,40 @@ pub struct MeasureTarget {
     pub coverage: PathBuf,
 }
 
+/// One build's measurement barrier: every map's job, in one request.
+///
+/// The barrier is the expensive part of a build, and it is the part that does
+/// not care which map an asset belongs to: the engine imports the whole project
+/// once and reads every requested texture back in one run. A build therefore has
+/// one measurement project, and each barrier is one batch — one import pass and
+/// one script run for every map that was waiting on it.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasureBatch {
+    /// Contract revision the batch was written with.
+    pub contract: u32,
+    /// One job per resource that had work at this barrier.
+    pub jobs: Vec<MeasureJob>,
+}
+
+/// What one barrier measured, one report per job.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasureBatchReport {
+    /// Contract revision the report was written with.
+    pub contract: u32,
+    /// One report per job, in the batch's order.
+    pub reports: Vec<MeasureReport>,
+}
+
 /// What one barrier measured.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct MeasureReport {
     /// Contract revision the report was written with.
     pub contract: u32,
+    /// The resource the job measured, echoed back.
+    pub resource: String,
     /// One entry per requested asset, in the job's order.
     pub assets: Vec<MeasuredAsset>,
 }
