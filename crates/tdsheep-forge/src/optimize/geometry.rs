@@ -102,9 +102,9 @@ use image::RgbaImage;
 use super::measure::{self, ImageError, MeasuredAsset};
 use super::pipeline::{AssetFacts, BarrierEntry, Change, Outcome, State, Step, remap_definitions};
 use super::{
-    CURVE_TOLERANCE, GEOMETRY_LAYERS, MAXIMUM_CURVE_SEGMENTS, MAXIMUM_DETAIL_AREA,
-    MAXIMUM_GEOMETRY_PARTS, MAXIMUM_POLYGON_COMMANDS, MAXIMUM_POLYGON_POINTS, MINIMUM_POLYGON_AREA,
-    MINIMUM_POLYGON_POINTS, MINIMUM_POLYGON_SHARE, OptimizeError, svg_header,
+    CURVE_TOLERANCE, MAXIMUM_CURVE_SEGMENTS, MAXIMUM_DETAIL_AREA, MAXIMUM_GEOMETRY_PARTS,
+    MAXIMUM_POLYGON_COMMANDS, MAXIMUM_POLYGON_POINTS, MINIMUM_POLYGON_AREA, MINIMUM_POLYGON_POINTS,
+    MINIMUM_POLYGON_SHARE, OptimizeError, REDUCED_LAYERS, svg_header,
 };
 use crate::compile::map::{MapAsset, MapAssetFormat, PlanPart, digest};
 use crate::export::run_supervised;
@@ -247,7 +247,7 @@ fn eligible(facts: &AssetFacts) -> bool {
         && facts
             .layers
             .iter()
-            .all(|layer| GEOMETRY_LAYERS.contains(&layer.as_str()))
+            .all(|layer| REDUCED_LAYERS.contains(&layer.as_str()))
         && !facts.animated
 }
 
@@ -957,6 +957,38 @@ fn polygon_part(path: &PathElement<'_>, view_area: f64) -> Option<(Vec<[f64; 2]>
         return None;
     }
     Some((points, color))
+}
+
+/// Returns the one color a document draws, when every path of it declares the
+/// same solid fill.
+///
+/// This is the recorded rule behind `06-coverage`'s offer, and it is a rule about
+/// the document rather than about a rendering of it: every path has to declare a
+/// six-digit hex fill and no stroke, and all of them have to declare the same
+/// one. A document that paints with a gradient, names a color or references a
+/// definition is not drawn in one color, whatever one rendering of it looks like.
+///
+/// The alpha is always one, because a path's own `fill-opacity` is part of the
+/// coverage a texture has rather than part of the color it is drawn in: a
+/// document of one color at several opacities is still one color.
+pub fn solid_fill(svg: &str) -> Option<[f64; 4]> {
+    let (_, _, paths) = analyze(svg)?;
+    if paths.is_empty() {
+        return None;
+    }
+    let mut found: Option<[f64; 4]> = None;
+    for path in &paths {
+        if path.stroke != "none" {
+            return None;
+        }
+        let fill = solid_color(path.fill, 1.0)?;
+        match found {
+            Some(current) if current != fill => return None,
+            Some(_) => {}
+            None => found = Some(fill),
+        }
+    }
+    found
 }
 
 /// Reads one solid fill color, refusing anything but a six-digit hex color.

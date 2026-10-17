@@ -209,6 +209,12 @@ impl MapAssetFormat {
 /// size pass stored in its place. The two are exclusive in what they draw: an
 /// asset with a raster is delivered as those bytes, and its markup is kept for
 /// the readable manifest only.
+///
+/// A `06-coverage` asset is the one whose pixels are not the artwork: its raster
+/// is a coverage plane and `coverage_color` is the single color the plane is
+/// drawn in, so its markup is what the plane was measured from rather than what
+/// it was rasterised from. A tile a tiling cut out of another texture has no
+/// markup of its own at all, because it was never drawn from one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MapAsset {
     /// Content-addressed identity, and the asset's file stem.
@@ -228,6 +234,13 @@ pub struct MapAsset {
     pub format: MapAssetFormat,
     /// Which bake produced the asset, when it was baked.
     pub effect_kind: Option<String>,
+    /// The one color a coverage plane is drawn in, when the asset is one.
+    ///
+    /// The pixels of such an asset are coverage, so the scene draws the color
+    /// through them: the sprite carries the color as metadata and the delivered
+    /// runtime multiplies its own channel by it. An asset that is not a coverage
+    /// plane carries none, and draws its own color.
+    pub coverage_color: Option<[f64; 4]>,
 }
 
 /// One ordered drawing part of a planned node.
@@ -252,6 +265,40 @@ pub enum PlanPart {
         /// Index of the asset in the plan's asset list.
         asset: usize,
     },
+    /// The solid rectangles a tiling found, drawn as one native polygon node.
+    ///
+    /// A tiling replaces a large backdrop with the cells that draw something:
+    /// the cells that are one flat color become one polygon node of several
+    /// rectangles, each with its own fill, because a rectangle of one color is
+    /// exactly what native geometry draws for nothing. One node carries them all
+    /// because the parts of one node share a paint order and a color transform,
+    /// and because the rectangles never overlap.
+    Solid {
+        /// The rectangles, in cell order.
+        regions: Vec<SolidRegion>,
+    },
+    /// A region of a tile texture, drawn where the asset says it lands.
+    Tile {
+        /// Index of the asset in the plan's asset list.
+        asset: usize,
+        /// The sub-rectangle of that texture to draw, in its own pixels, as
+        /// `[x, y, width, height]`.
+        ///
+        /// A tile keeps a guard border of the artwork around its cell, so the
+        /// drawn region is the cell inside it: what a magnified edge samples is
+        /// then the neighbor the texture really had, not the empty space outside
+        /// the tile.
+        region: [u32; 4],
+    },
+}
+
+/// One rectangle a tiling draws as native solid geometry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SolidRegion {
+    /// The rectangle's corners, in the node's own space, in winding order.
+    pub points: [[f64; 2]; 4],
+    /// The fill color, straight RGBA in `0..=1`.
+    pub color: [f64; 4],
 }
 
 /// One node of the planned scene.
@@ -311,8 +358,8 @@ impl PlanNode {
         self.asset
             .into_iter()
             .chain(self.parts.iter().filter_map(|part| match part {
-                PlanPart::Asset { asset } => Some(*asset),
-                PlanPart::Polygon { .. } => None,
+                PlanPart::Asset { asset } | PlanPart::Tile { asset, .. } => Some(*asset),
+                PlanPart::Polygon { .. } | PlanPart::Solid { .. } => None,
             }))
     }
 
@@ -1502,6 +1549,7 @@ impl<'a> Compiler<'a> {
             raster_scale,
             format,
             effect_kind,
+            coverage_color: None,
         });
         index
     }
@@ -2036,6 +2084,27 @@ impl<'a> Manifest<'a> {
                 "kind": "asset",
                 "asset": self.plan.assets.get(*asset).map(|asset| asset.key.clone()),
             }),
+            PlanPart::Solid { regions } => json!({
+                "kind": "solid",
+                "regions": regions.len(),
+                "colors": regions
+                    .iter()
+                    .map(|region| {
+                        Value::Array(
+                            region
+                                .color
+                                .iter()
+                                .map(|channel| wire::number(wire::round6(*channel as f32)))
+                                .collect(),
+                        )
+                    })
+                    .collect::<Vec<Value>>(),
+            }),
+            PlanPart::Tile { asset, region } => json!({
+                "asset": self.plan.assets.get(*asset).map(|asset| asset.key.clone()),
+                "kind": "tile",
+                "region": region,
+            }),
         }
     }
 
@@ -2070,6 +2139,20 @@ impl<'a> Manifest<'a> {
             fields.insert(
                 String::from("raster_bytes"),
                 Value::Number(raster.len().into()),
+            );
+        }
+        // A coverage plane is drawn in one color rather than carrying one, so the
+        // readable manifest states it: a reader of the asset table can then tell
+        // what the delivered plane is drawn with.
+        if let Some(color) = asset.coverage_color {
+            fields.insert(
+                String::from("coverage_color"),
+                Value::Array(
+                    color
+                        .iter()
+                        .map(|channel| wire::number(wire::round6(*channel as f32)))
+                        .collect(),
+                ),
             );
         }
         fields.insert(String::from("svg"), Value::String(asset.svg.clone()));

@@ -183,6 +183,7 @@ pub fn asset_spec(asset: &crate::compile::map::MapAsset, path: &str) -> AssetSpe
             wire::round6(asset.bounds.height()),
         ],
         raster_scale: asset.raster_scale,
+        coverage_color: asset.coverage_color,
     }
 }
 
@@ -387,7 +388,10 @@ fn build_nodes(
 /// space the sprite that drew the whole asset used as well. A texture part
 /// becomes a sprite drawn exactly like the sprite it replaced, so the parts
 /// together put the artwork where the one texture did: every part is placed from
-/// its own view rect and drawn at its own raster scale.
+/// its own view rect and drawn at its own raster scale. A solid part becomes one
+/// polygon node of several rectangles, each with its own per-vertex fill, and a
+/// tile part becomes a sprite that draws the cell inside the guard border its
+/// tile keeps.
 fn part_spec(
     node: &PlanNode,
     parent: usize,
@@ -396,46 +400,67 @@ fn part_spec(
     assets: &[MaterializedAsset],
 ) -> Result<NodeSpec, MapError> {
     match part {
-        PlanPart::Polygon { points, color } => {
-            let mut properties = IndexMap::new();
-            properties.insert(
-                "metadata/entity".to_string(),
-                Scalar::Text(node.entity.clone()),
-            );
-            properties.insert(
-                "metadata/authored_color".to_string(),
-                Scalar::NumberList(authored_color(node.color).to_vec()),
-            );
-            Ok(NodeSpec::Polygon2D {
-                name: format!("{FILL_NAME}{position}"),
+        PlanPart::Polygon { points, color } => Ok(NodeSpec::Polygon2D {
+            name: format!("{FILL_NAME}{position}"),
+            parent,
+            points: points.clone(),
+            color: *color,
+            vertex_colors: Vec::new(),
+            polygons: Vec::new(),
+            transform: Transform::identity(),
+            properties: native_properties(node),
+        }),
+        PlanPart::Solid { regions } => Ok(NodeSpec::Polygon2D {
+            name: format!("{FILL_NAME}{position}"),
+            parent,
+            points: regions
+                .iter()
+                .flat_map(|region| region.points)
+                .collect::<Vec<[f64; 2]>>(),
+            // One node draws every rectangle, so the fill travels per vertex and
+            // the node's own fill stays neutral: a color here would tint every
+            // rectangle it does not belong to.
+            color: [1.0, 1.0, 1.0, 1.0],
+            vertex_colors: regions
+                .iter()
+                .flat_map(|region| std::iter::repeat_n(region.color, 4))
+                .collect::<Vec<[f64; 4]>>(),
+            polygons: (0..regions.len())
+                .map(|index| {
+                    let start = (index * 4) as i32;
+                    vec![start, start + 1, start + 2, start + 3]
+                })
+                .collect::<Vec<Vec<i32>>>(),
+            transform: Transform::identity(),
+            properties: native_properties(node),
+        }),
+        PlanPart::Asset { asset } => {
+            let spec = asset_of(node, *asset, assets)?;
+            Ok(NodeSpec::Sprite2D {
+                name: format!("{DETAIL_NAME}{position}"),
                 parent,
-                points: points.clone(),
-                color: *color,
-                transform: Transform::identity(),
-                properties,
+                texture: spec.path.clone(),
+                transform: sprite_transform(spec),
+                color: Color(authored_color(node.color)),
+                material: None,
+                properties: sprite_properties(node, spec),
             })
         }
-        PlanPart::Asset { asset } => {
-            let spec = &assets
-                .get(*asset)
-                .ok_or_else(|| {
-                    MapError::Catalog(format!(
-                        "plan node {} draws asset {asset}, which the plan does not hold",
-                        node.id
-                    ))
-                })?
-                .spec;
-            let mut properties = IndexMap::new();
-            // The texture is drawn from its top-left corner, exactly like the
-            // sprite that drew the whole asset.
-            properties.insert("centered".to_string(), Scalar::Bool(false));
+        PlanPart::Tile { asset, region } => {
+            let spec = asset_of(node, *asset, assets)?;
+            let mut properties = sprite_properties(node, spec);
+            // The tile stores a guard border of the artwork around its own cell,
+            // so the scene draws the cell: a sprite that drew the whole file
+            // would draw that border over its neighbor and leave a seam.
+            properties.insert("region_enabled".to_string(), Scalar::Bool(true));
             properties.insert(
-                "metadata/entity".to_string(),
-                Scalar::Text(node.entity.clone()),
-            );
-            properties.insert(
-                "metadata/authored_color".to_string(),
-                Scalar::NumberList(authored_color(node.color).to_vec()),
+                "region_rect".to_string(),
+                Scalar::Rect([
+                    f64::from(region[0]),
+                    f64::from(region[1]),
+                    f64::from(region[2]),
+                    f64::from(region[3]),
+                ]),
             );
             Ok(NodeSpec::Sprite2D {
                 name: format!("{DETAIL_NAME}{position}"),
@@ -448,6 +473,37 @@ fn part_spec(
             })
         }
     }
+}
+
+/// Returns the asset one part draws, or the failure that names the reference.
+fn asset_of<'a>(
+    node: &PlanNode,
+    asset: usize,
+    assets: &'a [MaterializedAsset],
+) -> Result<&'a AssetSpec, MapError> {
+    assets
+        .get(asset)
+        .map(|materialized| &materialized.spec)
+        .ok_or_else(|| {
+            MapError::Catalog(format!(
+                "plan node {} draws asset {asset}, which the plan does not hold",
+                node.id
+            ))
+        })
+}
+
+/// Returns the metadata of one node's native geometry.
+fn native_properties(node: &PlanNode) -> IndexMap<String, Scalar> {
+    let mut properties = IndexMap::new();
+    properties.insert(
+        "metadata/entity".to_string(),
+        Scalar::Text(node.entity.clone()),
+    );
+    properties.insert(
+        "metadata/authored_color".to_string(),
+        Scalar::NumberList(authored_color(node.color).to_vec()),
+    );
+    properties
 }
 
 /// Builds the scene node of one planned node.
@@ -489,10 +545,26 @@ fn node_spec(node: &PlanNode, parent: Option<usize>) -> NodeSpec {
 
 /// Builds the sprite leaf that draws one planned asset.
 fn sprite_spec(node: &PlanNode, parent: usize, spec: &AssetSpec) -> NodeSpec {
+    NodeSpec::Sprite2D {
+        name: SPRITE_NAME.to_string(),
+        parent,
+        texture: spec.path.clone(),
+        transform: sprite_transform(spec),
+        color: Color(authored_color(node.color)),
+        material: None,
+        properties: sprite_properties(node, spec),
+    }
+}
+
+/// Returns the properties and metadata of one sprite that draws one asset.
+///
+/// The texture is drawn from its top-left corner, which is where the asset's own
+/// origin sits; a centered sprite would shift the artwork by half its size. A
+/// coverage plane adds the one color it is drawn in, because its pixels are
+/// coverage: the delivered runtime reads that color back and multiplies its own
+/// channel by it.
+fn sprite_properties(node: &PlanNode, spec: &AssetSpec) -> IndexMap<String, Scalar> {
     let mut properties = IndexMap::new();
-    // The texture is drawn from its top-left corner, which is where the
-    // asset's own origin sits; a centered sprite would shift the artwork by
-    // half its size.
     properties.insert("centered".to_string(), Scalar::Bool(false));
     properties.insert(
         "metadata/entity".to_string(),
@@ -502,15 +574,13 @@ fn sprite_spec(node: &PlanNode, parent: usize, spec: &AssetSpec) -> NodeSpec {
         "metadata/authored_color".to_string(),
         Scalar::NumberList(authored_color(node.color).to_vec()),
     );
-    NodeSpec::Sprite2D {
-        name: SPRITE_NAME.to_string(),
-        parent,
-        texture: spec.path.clone(),
-        transform: sprite_transform(spec),
-        color: Color(authored_color(node.color)),
-        material: None,
-        properties,
+    if let Some(color) = spec.coverage_color {
+        properties.insert(
+            "metadata/coverage_color".to_string(),
+            Scalar::NumberList(color.to_vec()),
+        );
     }
+    properties
 }
 
 /// Returns the transform the sprite that draws one asset carries.

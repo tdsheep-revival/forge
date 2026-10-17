@@ -24,15 +24,26 @@ use crate::{compile, export, optimize, wire};
 
 /// Maximum intended camera zoom the size passes preserve fidelity for.
 pub const MAX_ZOOM: f64 = 3.0;
-/// Occupied tile regions allowed per source texture.
-pub const TILE_LIMIT: i64 = 16;
-/// Occupied tile regions allowed per source texture in the size profile.
-pub const TILE_LIMIT_SIZE: i64 = 64;
 /// Readable name of the size pass chain's journal.
 pub const OPTIMIZATION_JOURNAL: &str = "optimization.json";
 
 /// The map pipeline.
 pub struct Maps;
+
+/// Returns the optimization options one map build runs with.
+///
+/// The profile selects the tile region budget, and the budget is part of the
+/// recorded options, so a `size` build really spends more draw calls for fewer
+/// texels and the two profiles never reuse each other's conversions. The
+/// fingerprint options and the chain a build runs therefore come from this one
+/// function.
+fn optimization(profile: Profile) -> optimize::OptimizeOptions {
+    let tile_limit = match profile {
+        Profile::Rendering => optimize::TILE_LIMIT,
+        Profile::Size => optimize::TILE_LIMIT_SIZE,
+    };
+    optimize::OptimizeOptions::new(MAX_ZOOM).with_tile_limit(tile_limit)
+}
 
 impl RecipePlan for Maps {
     fn name(&self) -> &'static str {
@@ -57,15 +68,12 @@ impl RecipePlan for Maps {
     }
 
     fn options(&self, context: &BuildContext<'_>) -> Options {
-        let tile_limit = match context.options.profile {
-            Profile::Rendering => TILE_LIMIT,
-            Profile::Size => TILE_LIMIT_SIZE,
-        };
-        // The size pass chain is part of the conversion, so its revision, its
-        // gates and the rules of every pass it runs are recorded with the
-        // options: a build that changes one of them recompiles the artwork
-        // instead of reusing a delivery made under other rules.
-        let optimization = optimize::OptimizeOptions::new(MAX_ZOOM);
+        // The size pass chain and the refinement chain are part of the
+        // conversion, so their revisions, their gates and the rules of every pass
+        // they run are recorded with the options: a build that changes one of them
+        // recompiles the artwork instead of reusing a delivery made under other
+        // rules.
+        let optimization = optimization(context.options.profile);
         Options::new(context.options.profile.name(), BTreeMap::new())
             .with(
                 "raster_scale",
@@ -73,7 +81,7 @@ impl RecipePlan for Maps {
             )
             .with("scene_format", Value::from("scn"))
             .with("max_zoom", wire::number(MAX_ZOOM))
-            .with("tile_limit", Value::from(tile_limit))
+            .with("tile_limit", Value::from(optimization.tile_limit))
             .with("optimization", optimization.options_json())
     }
 
@@ -129,7 +137,7 @@ impl RecipePlan for Maps {
             }
         }
         if !plans.is_empty() {
-            let optimization = optimize::OptimizeOptions::new(MAX_ZOOM);
+            let optimization = optimization(context.options.profile);
             let mut compiled: Vec<&mut MapPlan> = plans.iter_mut().map(|(_, plan)| plan).collect();
             let reports = optimize::pipeline::run_batch(
                 &mut compiled,

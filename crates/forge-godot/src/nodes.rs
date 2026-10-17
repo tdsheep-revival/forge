@@ -16,8 +16,8 @@
 use std::collections::{HashMap, HashSet};
 
 use godot::builtin::{
-    GString, PackedVector2Array, Rect2, Transform2D, VarArray, VarDictionary, Variant, VariantType,
-    Vector2, Vector4, real,
+    GString, PackedColorArray, PackedInt32Array, PackedVector2Array, Rect2, Transform2D, VarArray,
+    VarDictionary, Variant, VariantType, Vector2, Vector4, real,
 };
 use godot::classes::{
     CanvasGroup, Node, Node2D, Polygon2D, Resource, ResourceLoader, Script, Shader, ShaderMaterial,
@@ -112,8 +112,23 @@ fn create(spec: &NodeSpec, keys: &HashMap<&str, &str>, errors: &mut Vec<String>)
         set_material(&mut node, &name, material.as_ref(), errors);
         let declared = declared_properties(&node);
         set_properties(&mut node, &name, spec.properties(), &declared, errors);
-    } else if let NodeSpec::Polygon2D { points, color, .. } = spec {
-        set_polygon(&mut node, &name, points, *color, errors);
+    } else if let NodeSpec::Polygon2D {
+        points,
+        color,
+        vertex_colors,
+        polygons,
+        ..
+    } = spec
+    {
+        set_polygon(
+            &mut node,
+            &name,
+            points,
+            *color,
+            vertex_colors,
+            polygons,
+            errors,
+        );
         let declared = declared_properties(&node);
         set_properties(&mut node, &name, spec.properties(), &declared, errors);
     } else {
@@ -205,30 +220,33 @@ fn set_texture(
     verify(node, name, "texture", &value, errors);
 }
 
-/// Puts the outline and the fill of a native polygon on a polygon node.
+/// Puts the outline, the fills and the separate outlines of a native polygon on
+/// a polygon node.
 ///
 /// The points are the job's own order, and the fill is the part's color.
 /// Antialiasing is on because a native polygon has no texture coverage of its
 /// own: what a texture would have antialiased at its edges, the engine has to
 /// antialias here, or a part that replaced a texture would draw a jagged edge
 /// where the texture drew a smooth one.
+///
+/// A job that carries per-vertex colors and the index lists of several outlines
+/// describes one node drawing several rectangles, each with its own fill, which
+/// is how a tiling draws the cells of its artwork that are one flat color: the
+/// node's own color stays neutral then, because the documented rule makes it the
+/// default for the vertices the per-vertex colors do not cover.
 fn set_polygon(
     node: &mut Gd<Node>,
     name: &str,
     points: &[[f64; 2]],
     color: [f64; 4],
+    vertex_colors: &[[f64; 4]],
+    polygons: &[Vec<i32>],
     errors: &mut Vec<String>,
 ) {
     let mut outline = PackedVector2Array::new();
     for [x, y] in points {
         outline.push(Vector2::new(*x as real, *y as real));
     }
-    let fill = godot::builtin::Color::from_rgba(
-        color[0] as real,
-        color[1] as real,
-        color[2] as real,
-        color[3] as real,
-    );
     let Ok(mut polygon) = node.clone().try_cast::<Polygon2D>() else {
         errors.push(format!(
             "polygon `{name}` is a {} and cannot carry an outline",
@@ -236,6 +254,12 @@ fn set_polygon(
         ));
         return;
     };
+    let fill = godot::builtin::Color::from_rgba(
+        color[0] as real,
+        color[1] as real,
+        color[2] as real,
+        color[3] as real,
+    );
     polygon.set_polygon(&outline);
     polygon.set_color(fill);
     polygon.set_antialiased(true);
@@ -243,6 +267,55 @@ fn set_polygon(
     verify(node, name, "polygon", &value, errors);
     let value = fill.to_variant();
     verify(node, name, "color", &value, errors);
+    set_vertex_colors(&mut polygon, node, name, vertex_colors, errors);
+    set_polygon_lists(&mut polygon, node, name, polygons, errors);
+}
+
+/// Puts one color per vertex on a polygon node.
+fn set_vertex_colors(
+    polygon: &mut Gd<Polygon2D>,
+    node: &Gd<Node>,
+    name: &str,
+    colors: &[[f64; 4]],
+    errors: &mut Vec<String>,
+) {
+    if colors.is_empty() {
+        return;
+    }
+    let mut packed = PackedColorArray::new();
+    for color in colors {
+        packed.push(godot::builtin::Color::from_rgba(
+            color[0] as real,
+            color[1] as real,
+            color[2] as real,
+            color[3] as real,
+        ));
+    }
+    polygon.set_vertex_colors(&packed);
+    verify(node, name, "vertex_colors", &packed.to_variant(), errors);
+}
+
+/// Puts the index lists of one polygon node's separate outlines on it.
+fn set_polygon_lists(
+    polygon: &mut Gd<Polygon2D>,
+    node: &Gd<Node>,
+    name: &str,
+    lists: &[Vec<i32>],
+    errors: &mut Vec<String>,
+) {
+    if lists.is_empty() {
+        return;
+    }
+    let mut packed = VarArray::new();
+    for list in lists {
+        let mut indices = PackedInt32Array::new();
+        for index in list {
+            indices.push(*index);
+        }
+        packed.push(&indices.to_variant());
+    }
+    polygon.set_polygons(&packed);
+    verify(node, name, "polygons", &packed.to_variant(), errors);
 }
 
 /// Builds the material a node carries and puts it on the node.

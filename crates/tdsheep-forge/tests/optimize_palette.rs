@@ -281,8 +281,10 @@ fn an_accepted_candidate_is_smaller_than_the_file_it_replaces() {
             "03-geometry",
             "04-resolution",
             "05-crop",
+            "06-coverage",
             "07-palette",
-            "08-format"
+            "08-format",
+            "03-tiles"
         ]
     );
     let accepted = report.changes.iter().find_map(|change| match change {

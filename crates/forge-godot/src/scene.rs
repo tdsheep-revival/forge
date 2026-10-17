@@ -463,6 +463,56 @@ fn same_polygon(actual: &PackedVector2Array, expected: &[[f64; 2]]) -> bool {
     })
 }
 
+/// Whether one saved per-vertex color list is the list the job asked for.
+///
+/// A color is stored as four 32-bit floats, so the comparison allows a tolerance
+/// per component; the stored value comes from the same 32-bit conversion the job
+/// value went through, so the difference is a rounding step and never a color
+/// that actually changed. A saved list of another length is a different
+/// polygon whatever the tolerances say.
+fn same_vertex_colors(actual: &PackedColorArray, expected: &[[f64; 4]]) -> bool {
+    if actual.len() != expected.len() {
+        return false;
+    }
+    let component = |actual: real, expected: f64| {
+        (actual - expected as real).abs() <= (1e-6 * expected.abs()) as real
+    };
+    expected.iter().enumerate().all(|(index, color)| {
+        let Some(actual) = actual.get(index) else {
+            return false;
+        };
+        component(actual.r, color[0])
+            && component(actual.g, color[1])
+            && component(actual.b, color[2])
+            && component(actual.a, color[3])
+    })
+}
+
+/// Whether one saved list of outline index lists is the list the job asked for.
+///
+/// Every entry has to be an index list of the same length and the same indices,
+/// in the same order: the outlines are what makes one node draw several
+/// rectangles, and an engine that stored them differently would draw the
+/// rectangles joined.
+fn same_outlines(actual: &VarArray, expected: &[Vec<i32>]) -> bool {
+    if actual.len() != expected.len() {
+        return false;
+    }
+    expected.iter().enumerate().all(|(index, expected)| {
+        let Some(value) = actual.get(index) else {
+            return false;
+        };
+        let Ok(actual) = value.try_to::<PackedInt32Array>() else {
+            return false;
+        };
+        actual.len() == expected.len()
+            && expected
+                .iter()
+                .enumerate()
+                .all(|(index, value)| actual.get(index) == Some(*value))
+    })
+}
+
 /// Compares one saved node with the job node at `index`.
 fn compare_node(specs: &[NodeSpec], index: usize, node: &Gd<Node>, errors: &mut Vec<String>) {
     let spec = &specs[index];
@@ -529,7 +579,14 @@ fn compare_node(specs: &[NodeSpec], index: usize, node: &Gd<Node>, errors: &mut 
             ));
         }
     }
-    if let NodeSpec::Polygon2D { points, color, .. } = spec {
+    if let NodeSpec::Polygon2D {
+        points,
+        color,
+        vertex_colors,
+        polygons,
+        ..
+    } = spec
+    {
         match node.get("polygon").try_to::<PackedVector2Array>() {
             Ok(actual) if same_polygon(&actual, points) => {}
             Ok(actual) => errors.push(format!(
@@ -555,6 +612,36 @@ fn compare_node(specs: &[NodeSpec], index: usize, node: &Gd<Node>, errors: &mut 
             Err(error) => errors.push(format!(
                 "polygon `{name}` was saved without a fill color: {error}"
             )),
+        }
+        // A tiling draws several solid rectangles with one node, so the fills it
+        // asked for are per vertex and the outlines it asked for are listed. Both
+        // are optional: a single polygon of one color carries neither, and the
+        // engine only saves the lists it was given.
+        if !vertex_colors.is_empty() {
+            match node.get("vertex_colors").try_to::<PackedColorArray>() {
+                Ok(actual) if same_vertex_colors(&actual, vertex_colors) => {}
+                Ok(actual) => errors.push(format!(
+                    "polygon `{name}` was saved with {} vertex colors where the job asks for {}",
+                    actual.len(),
+                    vertex_colors.len()
+                )),
+                Err(error) => errors.push(format!(
+                    "polygon `{name}` was saved without vertex colors: {error}"
+                )),
+            }
+        }
+        if !polygons.is_empty() {
+            match node.get("polygons").try_to::<VarArray>() {
+                Ok(actual) if same_outlines(&actual, polygons) => {}
+                Ok(actual) => errors.push(format!(
+                    "polygon `{name}` was saved with {} separate outlines where the job asks for {}",
+                    actual.len(),
+                    polygons.len()
+                )),
+                Err(error) => errors.push(format!(
+                    "polygon `{name}` was saved without separate outlines: {error}"
+                )),
+            }
         }
     }
     for (key, scalar) in spec.properties() {

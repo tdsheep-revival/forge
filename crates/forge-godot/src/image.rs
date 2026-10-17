@@ -235,11 +235,24 @@ fn write_dump(image: &Gd<Image>, path: &Path) -> Result<(), String> {
 /// Writes the coverage plane of one image.
 ///
 /// The plane is the coverage of every pixel, written into the red channel of an
-/// eight-bit image, which is the form the pipeline reads back.
+/// eight-bit image, which is the form the pipeline reads back. A picture carries
+/// its coverage in the alpha channel and a mask — an eight-bit coverage plane the
+/// size passes store — carries it in its own value, so which channel the coverage
+/// is read from is decided from the format the engine imported the texture as.
+///
+/// The image is copied before it is converted to RGBA8, because a Godot object
+/// handle is a reference: converting a clone would convert the image being
+/// measured, and the format read after it would be the converted one.
 fn write_coverage(image: &Gd<Image>, path: &Path) -> Result<(), String> {
     let width = image.get_width();
     let height = image.get_height();
-    let mut rgba = image.clone();
+    let format = image.get_format();
+    let Some(mut rgba) = Image::create_from_data(width, height, false, format, &image.get_data())
+    else {
+        return Err(String::from(
+            "the engine could not copy the measured texture",
+        ));
+    };
     rgba.convert(Format::RGBA8);
     let data = rgba.get_data().to_vec();
     if data.len() < (width as usize) * (height as usize) * 4 {
@@ -249,8 +262,8 @@ fn write_coverage(image: &Gd<Image>, path: &Path) -> Result<(), String> {
             (width as usize) * (height as usize) * 4
         ));
     }
-    let alpha = has_alpha(image.get_format());
-    let plane = coverage_source(image.get_format());
+    let alpha = has_alpha(format);
+    let plane = coverage_source(format);
     let mut plane_bytes = vec![0_u8; (width as usize) * (height as usize) * 4];
     for index in 0..(width as usize) * (height as usize) {
         let coverage = if alpha {

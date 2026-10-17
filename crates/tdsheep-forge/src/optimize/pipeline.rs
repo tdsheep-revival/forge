@@ -26,7 +26,9 @@
 //!   part it delivers,
 //! - `04-resolution` measures the density trials of that pass,
 //! - `05-crop` measures the cropped textures,
-//! - `07-palette` and `08-format` measure the candidates their rules built.
+//! - `06-coverage` measures the coverage plane of every candidate,
+//! - `07-palette` and `08-format` measure the candidates their rules built,
+//! - `03-tiles`, the refinement pass, measures every tile it cut.
 //!
 //! A pass with nothing to measure never pauses, so it costs no engine run at all,
 //! and `01-unused-prune` and `02-shared` change which assets exist, never what a
@@ -37,10 +39,12 @@
 //!
 //! [`run_batch`] drives every plan together, one barrier at a time: a wave runs
 //! each unfinished plan's passes until they finish or pause, measures everything
-//! the paused passes asked for in one engine run, and resumes them. Each plan's
-//! own semantics are exactly what a single-plan chain would do — the passes run
-//! in the recorded order, each one sees what the previous one delivered, and a
-//! plan's failure is its own — only the scheduling differs.
+//! the paused passes asked for in one engine run, and resumes them. Each plan
+//! runs its size chain and then its refinement chain, so a refinement pass sees
+//! what the size chain delivered and the whole build's plans still share its
+//! barrier. Each plan's own semantics are exactly what a single-plan chain would
+//! do — the passes run in the recorded order, each one sees what the previous one
+//! delivered, and a plan's failure is its own — only the scheduling differs.
 //!
 //! # Facts
 //!
@@ -64,8 +68,8 @@ use super::measure::{
     MeasureJob, MeasureReport, MeasureTarget, MeasuredAsset,
 };
 use super::{
-    OPTIMIZATION_VERSION, OptimizeError, OptimizeOptions, PASS_CHAIN, crop, format, geometry,
-    palette, resolution, shared, unused,
+    OPTIMIZATION_VERSION, OptimizeError, OptimizeOptions, PASS_CHAIN, REFINEMENT_CHAIN, coverage,
+    crop, format, geometry, palette, resolution, shared, tiles, unused,
 };
 use crate::build::staging::StagingDirectory;
 use crate::compile::map::{
@@ -95,11 +99,35 @@ const STAGES: [Option<PassFn>; PASS_CHAIN.len()] = [
     Some(geometry::split),
     Some(resolution::reduce),
     Some(crop::crop),
-    None,
+    Some(coverage::reduce),
     Some(palette::quantize),
     Some(format::encode),
     None,
 ];
+
+/// The implemented refinement passes, addressed by their index in
+/// [`REFINEMENT_CHAIN`](super::REFINEMENT_CHAIN).
+///
+/// Positional for the same reason as [`STAGES`]: refinement is a second chain
+/// with its own order, and a pass of it runs after every plan of the build has
+/// finished the size chain.
+const REFINEMENT_STAGES: [Option<PassFn>; REFINEMENT_CHAIN.len()] =
+    [None, None, Some(tiles::tile), None, None, None];
+
+/// How many recorded passes one plan's chain runs.
+const CHAIN_LENGTH: usize = PASS_CHAIN.len() + REFINEMENT_CHAIN.len();
+
+/// Returns the recorded pass at one chain position, and whether this slice
+/// implements it.
+///
+/// The size chain comes first and the refinement chain follows it, which is what
+/// makes one plan's passes run in the recorded order across both chains.
+fn recorded(position: usize) -> (&'static str, Option<PassFn>) {
+    match position.checked_sub(PASS_CHAIN.len()) {
+        None => (PASS_CHAIN[position], STAGES[position]),
+        Some(index) => (REFINEMENT_CHAIN[index], REFINEMENT_STAGES[index]),
+    }
+}
 
 /// Runs the pruning pass, which needs no measurement, straight through.
 fn prune<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
@@ -270,6 +298,66 @@ pub enum Change {
         box_px: [u32; 4],
         /// The asset's new view rect in the plan's space.
         view: [f64; 4],
+    },
+    /// An asset's artwork became one color and a per-texel coverage plane.
+    Coverage {
+        /// The asset's new delivered path.
+        asset: String,
+        /// The one color the plane is drawn in.
+        color: [f64; 4],
+        /// The measurement that accepted the candidate.
+        error: ImageError,
+        /// The worst magnified detail patch, when patches were sampled.
+        patches: Option<ImageError>,
+        /// The stored bytes the coverage plane takes.
+        bytes: u64,
+        /// The stored bytes the candidate replaced.
+        previous_bytes: u64,
+    },
+    /// A coverage candidate was refused, and the asset was left alone.
+    CoverageRejected {
+        /// The asset's delivered path.
+        asset: String,
+        /// The color the candidate would have been drawn in.
+        color: [f64; 4],
+        /// The measurement that refused it.
+        error: ImageError,
+        /// The worst magnified detail patch, when patches were sampled.
+        patches: Option<ImageError>,
+    },
+    /// An asset's artwork became occupied tile regions and native solid geometry.
+    Tiled {
+        /// The asset's delivered path before the tiling.
+        asset: String,
+        /// How many tile regions the node draws.
+        regions: u64,
+        /// How many of them reuse a tile another region already stores.
+        shared: u64,
+        /// How many solid rectangles the node draws.
+        solids: u64,
+        /// How many texels the stored tiles hold.
+        tiled_pixels: u64,
+        /// The measurement that accepted the candidate.
+        error: ImageError,
+        /// The worst magnified detail patch, when patches were sampled.
+        patches: Option<ImageError>,
+        /// The stored bytes the tiles take.
+        bytes: u64,
+        /// The stored bytes the candidate replaced.
+        previous_bytes: u64,
+    },
+    /// A tiling candidate did not pass every recorded gate.
+    TilesRejected {
+        /// The asset the candidate would have replaced.
+        asset: String,
+        /// How many tile regions the candidate would have drawn.
+        regions: u64,
+        /// How many solid rectangles the candidate would have drawn.
+        solids: u64,
+        /// The measurement that rejected it.
+        error: ImageError,
+        /// The worst magnified detail patch, when patches were sampled.
+        patches: Option<ImageError>,
     },
     /// An asset's artwork became ordered native-geometry and texture parts.
     Geometry {
@@ -532,14 +620,14 @@ fn drive<'a>(tools: &GodotTools, project: &Path, pixels: &Path, chains: &mut [Ch
                 continue;
             }
             loop {
-                if chain.next == PASS_CHAIN.len() {
+                if chain.next == CHAIN_LENGTH {
                     chain.report = Some(chain.state.finish());
                     break;
                 }
                 let position = chain.next;
                 chain.next += 1;
-                let name = PASS_CHAIN[position];
-                let Some(pass) = STAGES[position] else {
+                let (name, pass) = recorded(position);
+                let Some(pass) = pass else {
                     continue;
                 };
                 match pass(&mut chain.state) {
@@ -752,6 +840,19 @@ impl<'a> State<'a> {
     /// it.
     pub(super) fn coverage_plane(&self, path: &str) -> Result<CoveragePlane, OptimizeError> {
         let measured = self.measurement_of(path).ok_or_else(|| missing(path))?;
+        self.measured_coverage(measured)
+    }
+
+    /// Returns the coverage plane a barrier reported for one measurement.
+    ///
+    /// A pass that judges a candidate before it is part of the plan reads the
+    /// plane out of the barrier's own answer: the coverage a texture has is what
+    /// the engine imported, and for a mask that is its own value rather than any
+    /// alpha channel of it.
+    pub(super) fn measured_coverage(
+        &self,
+        measured: &MeasuredAsset,
+    ) -> Result<CoveragePlane, OptimizeError> {
         let coverage = self.load_image(&measured.coverage)?;
         Ok(CoveragePlane::from_dump(&coverage))
     }
@@ -949,13 +1050,24 @@ impl<'a> State<'a> {
     }
 
     /// Returns the RGBA texture bytes of every asset the plan holds.
+    ///
+    /// A coverage plane is not an RGBA texture: the engine imports a mask as one
+    /// byte per texel, which is the whole reason `06-coverage` exists, so it is
+    /// counted that way. Every other asset is counted as the four bytes per
+    /// texel an imported texture allocates.
     pub(super) fn estimated_image_bytes(&self) -> u64 {
         self.plan
             .assets
             .iter()
             .map(|asset| {
                 self.measurement_of(&self.path_of(asset))
-                    .map(|measured| u64::from(measured.width) * u64::from(measured.height) * 4)
+                    .map(|measured| {
+                        let texels = u64::from(measured.width) * u64::from(measured.height);
+                        match asset.coverage_color.is_some() {
+                            true => texels,
+                            false => texels * 4,
+                        }
+                    })
                     .unwrap_or(0)
             })
             .sum()

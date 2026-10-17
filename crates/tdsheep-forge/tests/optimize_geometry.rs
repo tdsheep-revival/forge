@@ -501,8 +501,8 @@ fn the_chain_draws_the_fixture_square_as_native_geometry() {
         .expect("the chain runs");
 
     let names: Vec<&str> = report.passes.iter().map(|row| row.pass.as_str()).collect();
-    // The chain's rows, in order. `06-coverage` has no implementation yet, so
-    // its row is absent rather than empty.
+    // The rows of both chains, in the recorded order: the refinement pass runs
+    // after the size chain and reports its own recorded name.
     assert_eq!(
         names,
         vec![
@@ -512,8 +512,10 @@ fn the_chain_draws_the_fixture_square_as_native_geometry() {
             "03-geometry",
             "04-resolution",
             "05-crop",
+            "06-coverage",
             "07-palette",
-            "08-format"
+            "08-format",
+            "03-tiles"
         ]
     );
 

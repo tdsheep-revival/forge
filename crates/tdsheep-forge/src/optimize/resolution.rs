@@ -252,7 +252,7 @@ fn eligible(state: &State<'_>, path: &str, facts: &AssetFacts) -> bool {
         && facts
             .layers
             .iter()
-            .all(|layer| super::DENSITY_LAYERS.contains(&layer.as_str()))
+            .all(|layer| super::REDUCED_LAYERS.contains(&layer.as_str()))
         && !facts.animated
         && !facts.filtered
     {

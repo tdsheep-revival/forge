@@ -28,8 +28,10 @@ use crate::compile::map::MapDiagnostics;
 /// the job but not the measurements it carries. Revision 3 adds native polygon
 /// nodes, which a library that speaks revision 2 cannot build at all. Revision 4
 /// adds the stored pixels a size pass delivers in place of markup, and the
-/// lossless WebP form they are delivered in.
-pub const CONTRACT_VERSION: u32 = 4;
+/// lossless WebP form they are delivered in. Revision 5 adds the per-vertex
+/// colors and the several outlines one polygon node may carry, which is how a
+/// tiling draws its solid cells, and the color a coverage plane is drawn in.
+pub const CONTRACT_VERSION: u32 = 5;
 
 /// Everything one scene export needs.
 ///
@@ -113,6 +115,12 @@ pub enum NodeSpec {
         properties: IndexMap<String, Scalar>,
     },
     /// A `Polygon2D` drawing one filled polygon as native geometry.
+    ///
+    /// A polygon node carries one outline and one fill color; a tiling adds
+    /// per-vertex colors and the index lists of the several outlines it draws, so
+    /// one node can carry every solid rectangle of one asset. Both are empty for
+    /// an outline that is one polygon of one color, which is what the recorded
+    /// per-vertex colors and outline lists are checked against instead.
     #[serde(rename = "polygon2d")]
     Polygon2D {
         /// Node name, unique among its siblings.
@@ -123,6 +131,13 @@ pub enum NodeSpec {
         points: Vec<[f64; 2]>,
         /// The fill color, straight RGBA in `0..=1`.
         color: [f64; 4],
+        /// One color per point, when the outlines carry their own fills.
+        #[serde(default)]
+        vertex_colors: Vec<[f64; 4]>,
+        /// The index lists of the separate outlines `points` holds, when it
+        /// holds more than one.
+        #[serde(default)]
+        polygons: Vec<Vec<i32>>,
         /// Local transform.
         transform: Transform,
         /// Engine properties and metadata the node carries.
@@ -201,6 +216,13 @@ pub struct AssetSpec {
     pub bounds: [f64; 4],
     /// The scale the texture is drawn at.
     pub raster_scale: f64,
+    /// The one color a coverage plane is drawn in, when the asset is one.
+    ///
+    /// The engine needs it for the same reason the delivery does: the pixels are
+    /// coverage, not color, and the sprite that draws them carries the color it
+    /// is drawn in. An asset that is not a coverage plane carries none.
+    #[serde(default)]
+    pub coverage_color: Option<[f64; 4]>,
 }
 
 /// The form one asset is materialized in.

@@ -263,6 +263,7 @@ fn the_engine_measures_the_textures_it_imported() {
         raster: None,
         bounds: [0.0, 0.0, 16.0, 12.0],
         raster_scale: 1.0,
+        coverage_color: None,
     };
     tdsheep_forge::export::host::materialize_asset(&tools, &project, &asset)
         .expect("the asset is staged");

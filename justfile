@@ -36,8 +36,17 @@ build-godot:
 build-maps: build-godot
     cargo run --release --locked -p tdsheep-forge -- build maps
 
+# The same recipe under the size profile, whose only difference is the tile
+# region budget: a delivery that spends more draw calls to store fewer texels.
+build-maps-size: build-godot
+    cargo run --release --locked -p tdsheep-forge -- build maps --profile size
+
 build-all: build-godot
     cargo run --release --locked -p tdsheep-forge -- build all
+
+# Every recipe under the size profile.
+build-all-size: build-godot
+    cargo run --release --locked -p tdsheep-forge -- build all --profile size
 
 # Verify the delivered tree against its records, re-lock the tracked playground
 # lock and mirror the delivery into the playground.

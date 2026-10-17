@@ -89,20 +89,8 @@ pipeline, which stays the production path until the cutover commit.
   `u<number>` world units with one sorting anchor each, authored animation,
   baked masks/filters/blends, omitted authored clip-bound guides and omitted
   text), and Godot is the only writer of the scene.
-- `forge-godot` is the build-time GDExtension that constructs, packs, saves,
-  reloads and inspects a map scene; it is a `cdylib` and never a dependency of a
-  delivery. `just build-godot` builds it, `just build-maps` builds it and then
-  runs `build maps`, and `just build-all` runs every recipe. The build resolves
-  the library from `TDSHEEP_FORGE_GODOT_LIB` or beside the running executable,
-  and a missing library fails preflight with `just build-godot` in the message.
-  The job and report types it shares with this crate (`export::{ExportJob,
-  ExportReport, NodeSpec, AssetSpec, Scalar}`) are the wire contract: a field
-  the engine does not know, or a missing one, is a failure, not a default. An
-  asset is materialized from its markup, from the rasterizer when its form asks
-  for one, or from the stored pixels the job carries for it — the same bytes the
-  delivery publishes, base64 encoded because the job is JSON.
-- This slice is the map baseline plus the first size pass family. A map
-  conversion compiles the display list and then runs the recorded pass chain
+- This slice is the map baseline plus the size and refinement pass families. A
+  map conversion compiles the display list and then runs the recorded pass chains
   over the typed plan before the scene is built, with the whole corpus compiled
   first and every plan's chain driven together, barrier by barrier, so the
   engine boundary is shared: `01-unused-prune` removes the
@@ -114,6 +102,49 @@ pipeline, which stays the production path until the cutover commit.
   Every pass that changes a texture compensates through the plan — the asset's
   raster scale and view rect are what the delivered sprite draws from — so a
   reduced or cropped asset lands exactly where the compiled one did.
+- `06-coverage` replaces a `bg`/`mg` texture that draws one flat color with that
+  color plus a coverage plane. Both halves are checked before it is offered: the
+  document's markup has to draw with a single solid fill (no stroke, no gradient,
+  no second color) and the engine's own import of it has to be that color
+  wherever it is visible. The plane is the coverage the engine reported, written
+  as an eight-bit grayscale PNG, which the engine imports as one byte per texel —
+  a quarter of the texture — and the delivered sprite carries the color the
+  runtime multiplies it by. A candidate is applied only when its own import
+  reassembles the artwork inside every recorded gate, so a plane the engine did
+  not store as coverage is refused.
+- `03-tiles`, the first refinement pass, replaces a large backdrop with the
+  regions it really occupies: the recorded tile sizes are tried, every cell is
+  classified from the engine's pixels with a guard border of its neighbours, a
+  cell that draws nothing becomes no part, a cell that is one color becomes a
+  native rectangle, and every other cell becomes its own tile, shared with any
+  cell that cuts to the same pixels. A size is accepted when the cells stay
+  inside the profile's region budget and the distinct tiles cover less than
+  `0.75` of the texture, and the cheapest accepted size wins. A tile is stored
+  with its guard border and the scene draws only the cell inside it, so a
+  magnified edge samples the artwork that bordered it instead of a seam. The
+  replacement is applied only when the engine imported every tile at the size it
+  was cut and the regions and rectangles reassemble the texture inside every
+  recorded gate.
+- The refinement chain runs after the size chain over the same plans, in the same
+  corpus-scoped driver, so a refinement pass shares the build's measurement
+  barriers exactly like a size pass. `03-tiles` is implemented; the others keep
+  their recorded positions for later slices.
+- `forge-godot` is the build-time GDExtension that constructs, packs, saves,
+  reloads and inspects a map scene; it is a `cdylib` and never a dependency of a
+  delivery. `just build-godot` builds it, `just build-maps` builds it and then
+  runs `build maps`, `just build-maps-size` runs the same recipe under the size
+  profile, and `just build-all` and `just build-all-size` run every recipe. The
+  build resolves the library from `TDSHEEP_FORGE_GODOT_LIB` or beside the running
+  executable, and a missing library fails preflight with `just build-godot` in the
+  message.
+  The job and report types it shares with this crate (`export::{ExportJob,
+  ExportReport, NodeSpec, AssetSpec, Scalar}`) are the wire contract: a field
+  the engine does not know, or a missing one, is a failure, not a default. An
+  asset is materialized from its markup, from the rasterizer when its form asks
+  for one, or from the stored pixels the job carries for it — the same bytes the
+  delivery publishes, base64 encoded because the job is JSON. A `polygon2d` node
+  carries the per-vertex colors and the several outlines a tiling's solid regions
+  draw with, and a sprite that draws a coverage plane carries its color.
 - `03-geometry` splits a `bg`/`mg` symbol into ordered parts: a path that is one
   closed solid contour of moves, lines and quadratics — few enough commands,
   enough area, few enough points and no self-intersection — becomes a native
@@ -162,10 +193,10 @@ pipeline, which stays the production path until the cutover commit.
   addressed by their digest, and the job that reaches the engine carries them
   base64 encoded, so what a barrier measured and what the delivery publishes are
   the same file.
-- Map optimization is not parity with the Python pipeline yet: coverage planes,
-  sparse tiles, cross-map atlas and material sharing, imported texture
-  compression and the refinement chain all arrive one commit at a time, and each
-  of them has to keep the scene loading and every recorded quality gate.
+- Map optimization is not parity with the Python pipeline yet: cross-map atlas
+  and material sharing, imported texture compression and the rest of the
+  refinement chain all arrive one commit at a time, and each of them has to keep
+  the scene loading and every recorded quality gate.
 - A build reuses a resource only while its recorded fingerprints match, and the
   size pass rules are part of the conversion options, so changing a gate, a
   factor or a rule recompiles the artwork instead of delivering a mix of two
@@ -243,10 +274,12 @@ features must fail conversion instead of degrading to per-frame rasterization.
 `rendering` is the default profile; the size-focused `size` map profile is
 explicit. Monsters keep authored poses, shared vector symbols, packed runtime
 placements, and compressed SVG atlases embedded in deterministic animation
-ZIPs. Maps integrate the existing size passes and rendering refinements:
-shared materials, sparse tiles, and symbol atlases, behind the existing quality
-gates. Record measurements from the current pipeline; never carry forward
-historical numbers.
+ZIPs. Maps run the same size and refinement passes under both profiles: the
+profile selects the tile region budget a `03-tiles` candidate has to stay inside
+(16 regions under `rendering`, 64 under `size`), so the size profile spends more
+draw calls to store fewer texels. The budget is part of the conversion options,
+so the two profiles never reuse each other's records. Record measurements from
+the current pipeline; never carry forward historical numbers.
 
 Optimized map builds require Godot and `resvg`. Preflight tools first and fail
 with an actionable message when a required tool is missing.

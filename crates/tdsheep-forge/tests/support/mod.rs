@@ -362,18 +362,205 @@ pub fn digest(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Builds the plan of a map whose background draws one gradient rectangle at
+/// half scale.
+///
+/// The artwork is chosen for what it leaves to the density pass: a gradient is
+/// neither a contour the geometry pass can draw as a polygon nor one color the
+/// coverage pass can reduce, so the texture reaches the density pass as the
+/// compiler delivered it. The half-scale placement is what makes the recorded
+/// density rule demand fewer texels than the texture holds — the rule reads how
+/// densely the artwork is drawn, and a backdrop drawn at half size does not need
+/// a texture authored twice over.
+pub fn gradient_map(export: &str) -> tdsheep_forge::compile::map::MapPlan {
+    use framewright::fixtures::{
+        Drawing, FillSpec, Interpolation, Layer, Spread, SubPath, Transform, rectangle_ops,
+    };
+
+    let layer = Layer {
+        fills: vec![FillSpec::Linear {
+            transform: Transform::IDENTITY,
+            spread: Spread::Pad,
+            interpolation: Interpolation::Rgb,
+            stops: vec![(0, Rgba::rgb(180, 60, 60)), (255, Rgba::rgb(20, 20, 20))],
+        }],
+        strokes: Vec::new(),
+        subpaths: vec![SubPath {
+            fill: Some(1),
+            stroke: None,
+            ops: rectangle_ops(4.0, 4.0, 160.0, 160.0),
+        }],
+    };
+    map_placed_map(
+        export,
+        Drawing::new(vec![layer]),
+        Transform {
+            a: 0.5,
+            b: 0.0,
+            c: 0.0,
+            d: 0.5,
+            tx: 0.0,
+            ty: 0.0,
+        },
+    )
+}
+
+/// Builds the plan of a map whose background draws `pixels` as a stored texture
+/// at double scale.
+///
+/// The asset is delivered as pixels, so the geometry and coverage passes have
+/// nothing to offer it, and the double-scale placement keeps the density pass
+/// from proposing a smaller texture: artwork drawn larger than its own texture
+/// needs every texel it has. What reaches the tiling pass is therefore exactly
+/// these pixels, at twice their logical size.
+pub fn textured_map(
+    export: &str,
+    pixels: &image::RgbaImage,
+) -> tdsheep_forge::compile::map::MapPlan {
+    let (width, height) = pixels.dimensions();
+    let mut plan = map_placed_map(
+        export,
+        Drawing::solid_rect(
+            Rgba::rgb(255, 255, 255),
+            0.0,
+            0.0,
+            width as f32 / 2.0,
+            height as f32 / 2.0,
+        ),
+        Transform {
+            a: 2.0,
+            b: 0.0,
+            c: 0.0,
+            d: 2.0,
+            tx: 0.0,
+            ty: 0.0,
+        },
+    );
+    let png = tdsheep_forge::optimize::palette::encode_png(pixels, "fixture")
+        .expect("the fixture's pixels are encoded");
+    let key = digest(&png);
+    let previous = {
+        let asset = plan
+            .assets
+            .first_mut()
+            .expect("the fixture draws one asset");
+        let previous = asset.key.clone();
+        asset.key = key.clone();
+        asset.format = tdsheep_forge::compile::map::MapAssetFormat::Png;
+        asset.raster = Some(png);
+        previous
+    };
+    // The readable manifest names the asset that draws each shape, so the
+    // fixture renames it there as well: a plan never points at artwork it does
+    // not hold.
+    for definition in plan.definitions.values_mut() {
+        if let tdsheep_forge::compile::map::PlanDefinition::Shape { asset } = definition
+            && asset.as_deref() == Some(previous.as_str())
+        {
+            *asset = Some(key.clone());
+        }
+    }
+    plan
+}
+
+/// Builds the plan of a map whose background draws one flat color in two boxes
+/// far apart, at double scale.
+///
+/// The two boxes share one solid fill, so the artwork really is one color, and
+/// neither of them is a contour the geometry pass may draw: each covers far less
+/// than the recorded share of the canvas they share. The double-scale placement
+/// keeps the density pass from answering first, so the artwork reaches
+/// `06-coverage` the way the compiler drew it.
+pub fn flat_map(export: &str) -> tdsheep_forge::compile::map::MapPlan {
+    use framewright::fixtures::{Layer, SubPath, Transform, rectangle_ops};
+
+    let layer = Layer {
+        fills: vec![FillSpec::Solid(Rgba::rgb(180, 60, 60))],
+        strokes: Vec::new(),
+        subpaths: vec![
+            SubPath {
+                fill: Some(1),
+                stroke: None,
+                ops: rectangle_ops(4.0, 4.0, 10.0, 10.0),
+            },
+            SubPath {
+                fill: Some(1),
+                stroke: None,
+                ops: rectangle_ops(200.0, 200.0, 10.0, 10.0),
+            },
+        ],
+    };
+    map_placed_map(
+        export,
+        Drawing::new(vec![layer]),
+        Transform {
+            a: 2.0,
+            b: 0.0,
+            c: 0.0,
+            d: 2.0,
+            tx: 0.0,
+            ty: 0.0,
+        },
+    )
+}
+
+/// Returns one synthetic map source whose background draws a stroked frame.
+///
+/// The frame is the shape a sparse tiling is for: it covers the outer ring of the
+/// texture and leaves the middle empty, which the crop pass cannot remove because
+/// the artwork reaches every edge. The stroke keeps the geometry and coverage
+/// passes away from it — a stroked path is neither a contour nor one color — and
+/// the density rule leaves it alone as well, because artwork drawn at its own
+/// size needs every texel it has.
+pub fn sparse_map_source(export: &str) -> Vec<u8> {
+    use framewright::fixtures::{Layer, StrokeSpec, SubPath, rectangle_ops};
+
+    let layer = Layer {
+        fills: Vec::new(),
+        strokes: vec![StrokeSpec::new(4.0, Rgba::rgb(180, 60, 60))],
+        subpaths: vec![SubPath {
+            fill: None,
+            stroke: Some(1),
+            ops: rectangle_ops(2.0, 2.0, 636.0, 636.0),
+        }],
+    };
+    map_source(export, &Drawing::new(vec![layer]), Transform::IDENTITY)
+}
+
+/// Writes one synthetic maps corpus: the manifest and one source per map.
+pub fn maps_corpus(directory: &Path, sources: &[(&str, Vec<u8>)]) -> BuildPaths {
+    let paths = paths(directory);
+    fs::create_dir_all(&paths.assets).expect("the assets directory is created");
+    let mut entries = serde_json::Map::new();
+    for (number, (id, bytes)) in sources.iter().enumerate() {
+        fs::write(paths.source_path(id), bytes).expect("the source is written");
+        entries.insert(
+            (*id).to_string(),
+            json!({"name": format!("Example map {id}"), "index": number + 1}),
+        );
+    }
+    write_manifest(
+        &paths,
+        &json!({"wolfs": {}, "umaps": serde_json::Value::Object(entries)}),
+    );
+    paths
+}
+
 /// Compiles one synthetic map that draws `drawing` as its exported root shape.
 fn map_plan(export: &str, drawing: Drawing) -> tdsheep_forge::compile::map::MapPlan {
+    map_placed_map(export, drawing, Transform::IDENTITY)
+}
+
+/// Compiles one synthetic map that places `drawing` with `placement`.
+fn map_placed_map(
+    export: &str,
+    drawing: Drawing,
+    placement: Transform,
+) -> tdsheep_forge::compile::map::MapPlan {
     use framewright::source::Document;
     use tdsheep_forge::compile::map::compile_map;
 
-    let mut tags = TagList::new();
-    tags.shape(1, &drawing);
-    let mut inner = TagList::new();
-    inner.place(1, 1).show_frame();
-    tags.sprite(50, 1, &inner);
-    tags.export(50, export);
-    let bytes = Movie::new().tags(&tags).build_fws();
+    let bytes = map_source(export, &drawing, placement);
     let document = Document::load(&bytes).expect("a synthetic source loads");
     compile_map(
         &document,
@@ -383,4 +570,15 @@ fn map_plan(export: &str, drawing: Drawing) -> tdsheep_forge::compile::map::MapP
         &bytes,
     )
     .expect("the synthetic map compiles")
+}
+
+/// Returns one synthetic map source: `export` drawing `drawing` at `placement`.
+pub fn map_source(export: &str, drawing: &Drawing, placement: Transform) -> Vec<u8> {
+    let mut tags = TagList::new();
+    tags.shape(1, drawing);
+    let mut inner = TagList::new();
+    inner.place_transformed(1, 1, placement).show_frame();
+    tags.sprite(50, 1, &inner);
+    tags.export(50, export);
+    Movie::new().tags(&tags).build_fws()
 }

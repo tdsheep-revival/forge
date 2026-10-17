@@ -54,6 +54,7 @@ fn asset() -> AssetSpec {
         raster: None,
         bounds: [-1.0, -2.0, 3.0, 4.0],
         raster_scale: 2.0,
+        coverage_color: None,
     }
 }
 
@@ -123,9 +124,33 @@ fn job() -> ExportJob {
                 }),
                 properties: sprite_properties,
             },
+            NodeSpec::Polygon2D {
+                name: "Fill1".to_string(),
+                parent: 1,
+                points: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+                color: [1.0, 1.0, 1.0, 1.0],
+                vertex_colors: vec![[0.5, 0.25, 0.125, 1.0]; 4],
+                polygons: vec![vec![0, 1, 2, 3]],
+                transform: Transform::identity(),
+                properties: IndexMap::new(),
+            },
         ],
-        assets: vec![asset()],
+        assets: vec![asset(), plane_asset()],
         diagnostics: diagnostics(),
+    }
+}
+
+/// Returns the asset a coverage plane is delivered as.
+fn plane_asset() -> AssetSpec {
+    AssetSpec {
+        key: "0123456789abcdef0124".to_string(),
+        path: "res://framewright/maps/m1/symbols/0123456789abcdef0124.png".to_string(),
+        format: AssetFormat::Png,
+        svg: String::new(),
+        raster: Some("cGxhbmU=".to_string()),
+        bounds: [0.0, 0.0, 2.0, 2.0],
+        raster_scale: 1.0,
+        coverage_color: Some([0.25, 0.5, 0.75, 1.0]),
     }
 }
 
@@ -144,7 +169,7 @@ fn report() -> ExportReport {
                 sha256: "b".repeat(64),
             },
         ],
-        nodes: 3,
+        nodes: 4,
         diagnostics: diagnostics(),
         errors: Vec::new(),
     }
@@ -176,6 +201,27 @@ fn the_job_round_trips_and_names_its_node_kinds() {
         encoded["readable_scene_path"],
         json!("res://framewright/maps/m1/map.tscn")
     );
+}
+
+#[test]
+fn solid_geometry_and_a_coverage_plane_travel_with_their_job() {
+    // A tiling's solid cells are one polygon node with per-vertex fills and the
+    // index lists of its outlines, and a coverage plane is a sprite drawn in the
+    // color the asset carries; both survive the wire form unchanged.
+    let encoded = round_trip(&job());
+    assert_eq!(encoded["nodes"][3]["kind"], json!("polygon2d"));
+    assert_eq!(encoded["nodes"][3]["points"][1], json!([1.0, 0.0]));
+    assert_eq!(
+        encoded["nodes"][3]["vertex_colors"][0],
+        json!([0.5, 0.25, 0.125, 1.0])
+    );
+    assert_eq!(encoded["nodes"][3]["polygons"], json!([[0, 1, 2, 3]]));
+    assert_eq!(encoded["assets"][1]["format"], json!("png"));
+    assert_eq!(
+        encoded["assets"][1]["coverage_color"],
+        json!([0.25, 0.5, 0.75, 1.0])
+    );
+    assert_eq!(encoded["assets"][0]["coverage_color"], Value::Null);
 }
 
 #[test]

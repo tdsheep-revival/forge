@@ -171,7 +171,11 @@ struct Candidate {
 }
 
 /// Returns a covered box with the recorded padding, inside the texture.
-fn padded(box_px: [u32; 4], size: (u32, u32), padding: u32) -> [u32; 4] {
+///
+/// The tiling pass pads its cells the same way, which is why the rule lives
+/// here: what keeps a sample at the edge of a cropped texture inside it is what
+/// keeps a magnified tile edge sampling its own artwork.
+pub(super) fn padded(box_px: [u32; 4], size: (u32, u32), padding: u32) -> [u32; 4] {
     let [x, y, width, height] = box_px;
     let x0 = x.saturating_sub(padding);
     let y0 = y.saturating_sub(padding);

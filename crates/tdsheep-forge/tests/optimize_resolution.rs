@@ -183,6 +183,7 @@ fn a_fractional_factor_still_lands_the_artwork() {
         raster_scale: 2.0,
         format: tdsheep_forge::compile::map::MapAssetFormat::Svg,
         effect_kind: None,
+        coverage_color: None,
     };
     let path = String::from("res://framewright/maps/m1/symbols/fixture.svg");
     let before = asset_spec(&asset, &path);
@@ -295,11 +296,14 @@ fn the_engine_measures_every_candidate_and_keeps_only_what_passes() {
     let Some((tools, directory)) = tools() else {
         return;
     };
-    // The fixture draws exactly one texture on the background layer, so the
-    // chain's decision about it is the whole test: the rule's factor is applied
-    // with the compensation the plan carries, and every factor the pass offered
-    // below it either passed the gates or was rejected and left nothing behind.
-    let mut plan = support::background_map("m1");
+    // The fixture draws exactly one texture on the background layer — a gradient
+    // the geometry and coverage passes leave alone — and places it at half
+    // scale, which is what makes the recorded rule offer a density. The chain's
+    // decision about that one texture is the whole test: the rule's factor is
+    // applied with the compensation the plan carries, and every factor the pass
+    // offered below it either passed the gates or was rejected and left nothing
+    // behind.
+    let mut plan = support::gradient_map("m1");
     let options = OptimizeOptions::new(3.0);
     let original = plan
         .assets
@@ -310,7 +314,7 @@ fn the_engine_measures_every_candidate_and_keeps_only_what_passes() {
     let report = pipeline::run(&mut plan, &tools, ROOT_NAMESPACE, &options, &directory)
         .expect("the chain runs");
 
-    // Every implemented pass reports a row, in the recorded order.
+    // Every implemented pass of both chains reports a row, in the recorded order.
     let names: Vec<&str> = report.passes.iter().map(|row| row.pass.as_str()).collect();
     assert_eq!(
         names,
@@ -320,7 +324,11 @@ fn the_engine_measures_every_candidate_and_keeps_only_what_passes() {
             "02-shared",
             "03-geometry",
             "04-resolution",
-            "05-crop"
+            "05-crop",
+            "06-coverage",
+            "07-palette",
+            "08-format",
+            "03-tiles"
         ]
     );
     assert_eq!(

@@ -97,6 +97,7 @@ fn small_job(project: &Path) -> ExportJob {
             raster: None,
             bounds: [0.0, 0.0, 4.0, 4.0],
             raster_scale: 1.0,
+            coverage_color: None,
         }],
         diagnostics: diagnostics(),
     }
@@ -178,6 +179,57 @@ fn exports_a_real_scene_end_to_end() {
     job.assets[0].svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\">\
 <rect width=\"4\" height=\"4\" fill=\"#ff0000\"/></svg>"
         .to_string();
+    // A tiling's two node kinds are part of the same scene: one polygon node with
+    // per-vertex fills and its own outline lists, and a sprite that draws a region
+    // of its texture. Both are constructed through the engine's own APIs, and both
+    // have to read back after the scene was saved and loaded again.
+    job.nodes.push(NodeSpec::Polygon2D {
+        name: "Fill0".to_string(),
+        parent: 1,
+        points: vec![
+            [0.0, 0.0],
+            [2.0, 0.0],
+            [2.0, 2.0],
+            [0.0, 2.0],
+            [2.0, 2.0],
+            [4.0, 2.0],
+            [4.0, 4.0],
+            [2.0, 4.0],
+        ],
+        color: [1.0, 1.0, 1.0, 1.0],
+        vertex_colors: vec![
+            [1.0, 0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 1.0],
+        ],
+        polygons: vec![vec![0, 1, 2, 3], vec![4, 5, 6, 7]],
+        transform: Transform::identity(),
+        properties: IndexMap::new(),
+    });
+    let mut tile_properties = IndexMap::new();
+    tile_properties.insert("region_enabled".to_string(), Scalar::Bool(true));
+    tile_properties.insert(
+        "region_rect".to_string(),
+        Scalar::Rect([1.0, 1.0, 2.0, 2.0]),
+    );
+    tile_properties.insert(
+        "metadata/coverage_color".to_string(),
+        Scalar::NumberList(vec![0.5, 0.5, 0.5, 1.0]),
+    );
+    job.nodes.push(NodeSpec::Sprite2D {
+        name: "Detail1".to_string(),
+        parent: 1,
+        texture: job.assets[0].path.clone(),
+        transform: Transform([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
+        color: tdsheep_forge::export::Color::identity(),
+        material: None,
+        properties: tile_properties,
+    });
 
     let report = match tdsheep_forge::export::host::export_scene(&tools, &job) {
         Ok(report) => report,

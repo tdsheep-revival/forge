@@ -133,8 +133,10 @@ fn the_engine_re_reads_the_stored_webp_and_keeps_only_what_passes() {
             "03-geometry",
             "04-resolution",
             "05-crop",
+            "06-coverage",
             "07-palette",
-            "08-format"
+            "08-format",
+            "03-tiles"
         ]
     );
     let formatted = report.changes.iter().find_map(|change| match change {

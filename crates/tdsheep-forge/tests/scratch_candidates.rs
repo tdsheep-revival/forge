@@ -63,6 +63,7 @@ fn scratch_candidates() {
                     f64::from(header.view[3]),
                 ],
                 raster_scale: 2.0,
+                coverage_color: None,
             },
         )
         .expect("the asset is staged");
