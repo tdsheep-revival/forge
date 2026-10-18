@@ -9,7 +9,8 @@
 //! A resource that is already delivered and whose fingerprints still match reuses
 //! its record instead of converting again; [`orchestrator`] owns that gate and the
 //! ledger of files the converter owns, [`fingerprint`] owns the canonical
-//! fingerprints the gate compares, and [`provenance`] owns the records they are
+//! fingerprints the gate compares, [`source_digest`] owns the tree digest the
+//! compiler identity is built from, and [`provenance`] owns the records they are
 //! read from and written to.
 
 pub mod context;
@@ -17,6 +18,7 @@ pub mod fingerprint;
 pub mod orchestrator;
 pub mod provenance;
 pub mod publish;
+pub mod source_digest;
 pub mod staging;
 
 use std::collections::BTreeMap;

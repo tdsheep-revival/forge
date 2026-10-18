@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use framewright::core::geometry::FrameRate;
 use framewright::core::ids::CharacterId;
 
-use super::fingerprint::Toolchain;
+use super::fingerprint::{CompilerIdentity, Toolchain};
 
 /// Resolved build locations.
 #[derive(Clone, Debug)]
@@ -221,7 +221,7 @@ pub struct BuildContext<'a> {
     /// The Godot resource namespace the delivery is rooted at.
     pub namespace: &'static str,
     /// Compiler identity of the running build.
-    pub compiler_identity: &'a str,
+    pub compiler_identity: CompilerIdentity,
     /// Fingerprint of the delivered runtime layer.
     pub runtime_fingerprint: String,
     /// The external tool versions this build probed.

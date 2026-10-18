@@ -134,7 +134,7 @@ pub fn run(paths: &BuildPaths, options: &BuildOptions) -> Result<BuildReport, Bu
         paths,
         options,
         namespace: ROOT_NAMESPACE,
-        compiler_identity: fingerprint::COMPILER_IDENTITY,
+        compiler_identity: fingerprint::CompilerIdentity::current(),
         runtime_fingerprint: recipes::runtime_fingerprint()?,
         toolchain: fingerprint::probe_toolchain(),
     };
@@ -211,7 +211,7 @@ fn prepare(context: &BuildContext<'_>, delivery_root: &Path) -> Result<(), Build
         artwork_fingerprint: context.runtime_fingerprint.clone(),
         catalog_fingerprint: fingerprint::empty(),
         build_fingerprint: fingerprint::empty(),
-        compiler_identity: context.compiler_identity.to_string(),
+        compiler_identity: context.compiler_identity.clone(),
         diagnostics: wire::to_value(&FileCount {
             files: runtime::RUNTIME_FILES.len(),
         })?,
@@ -256,24 +256,32 @@ fn run_recipe(
     let mut conversions: Vec<Option<Conversion>> = (0..selected.len()).map(|_| None).collect();
     let mut prepared: Vec<Prepared> = Vec::new();
     for (index, entry) in selected.iter().enumerate() {
-        if !context.options.force
-            && let Some((record, diagnostics)) = reusable_record(context, plan, entry)
-        {
-            // A resource that is reused is not failing, whatever an earlier run
-            // left behind in the failure directory.
-            clear_failure(context.paths, &name, &entry.resource_id);
-            println!("REUSED  {name}/{}", entry.resource_id);
-            conversions[index] = Some(Conversion {
-                outcome: Outcome {
-                    recipe: name.clone(),
-                    resource: entry.resource_id.clone(),
-                    status: Status::Reused,
-                    files: record.files.keys().cloned().collect(),
-                    error: None,
-                },
-                diagnostics: Some(diagnostics),
-            });
-            continue;
+        if !context.options.force {
+            match reusable_record(context, plan, entry) {
+                Reuse::Reused { files, diagnostics } => {
+                    // A resource that is reused is not failing, whatever an
+                    // earlier run left behind in the failure directory.
+                    clear_failure(context.paths, &name, &entry.resource_id);
+                    println!("REUSED  {name}/{}", entry.resource_id);
+                    conversions[index] = Some(Conversion {
+                        outcome: Outcome {
+                            recipe: name.clone(),
+                            resource: entry.resource_id.clone(),
+                            status: Status::Reused,
+                            files,
+                            error: None,
+                        },
+                        diagnostics: Some(diagnostics),
+                    });
+                    continue;
+                }
+                Reuse::Missing => {}
+                Reuse::Refused(refusal) => println!(
+                    "REBUILD {name}/{}: {}",
+                    entry.resource_id,
+                    refusal.describe()
+                ),
+            }
         }
         match fingerprint_resource(context, plan, entry) {
             Ok((fingerprints, consumed)) => prepared.push(Prepared {
@@ -396,7 +404,7 @@ fn publish_catalog(
         consumed: &BTreeMap::new(),
         options: &options,
         corpus_stage: &BTreeMap::new(),
-        compiler_identity: context.compiler_identity,
+        compiler_identity: &context.compiler_identity,
         runtime_fingerprint: &context.runtime_fingerprint,
     })?;
     let record = ConversionRecord {
@@ -405,7 +413,7 @@ fn publish_catalog(
         artwork_fingerprint: artwork.clone(),
         catalog_fingerprint: fingerprint::fingerprint(&files)?,
         build_fingerprint: fingerprint::build_fingerprint(&artwork, &context.toolchain)?,
-        compiler_identity: context.compiler_identity.to_string(),
+        compiler_identity: context.compiler_identity.clone(),
         options: Some(options),
         files,
         diagnostics: wire::to_value(&CatalogPath {
@@ -458,36 +466,93 @@ fn failed(paths: &BuildPaths, recipe: &str, resource: &str, message: String) -> 
     }
 }
 
+/// Why a recorded conversion was not reused.
+enum Refusal {
+    /// The compiler that produced the record is not the running one.
+    Compiler(Vec<&'static str>),
+    /// The fingerprints the conversion would produce moved on.
+    Inputs,
+    /// A delivered file is missing or no longer matches its record.
+    Delivery,
+}
+
+impl Refusal {
+    /// Renders a message that names what an operator has to know.
+    fn describe(&self) -> String {
+        match self {
+            Self::Compiler(parts) => {
+                format!("compiler identity changed: {}", parts.join(", "))
+            }
+            Self::Inputs => "the conversion inputs changed".to_string(),
+            Self::Delivery => "a delivered file changed".to_string(),
+        }
+    }
+}
+
+/// The reuse decision for one resource.
+enum Reuse {
+    /// The record matches and its delivery is intact.
+    Reused {
+        /// The delivered files the record lists.
+        files: Vec<String>,
+        /// The diagnostics the record held.
+        diagnostics: Value,
+    },
+    /// There was no record to honor.
+    Missing,
+    /// A record existed but could not be reused.
+    Refused(Refusal),
+}
+
 /// Returns the record that lets a resource be reused, with its diagnostics.
 ///
 /// The gate reads the same fingerprints a conversion would produce, so it never
-/// reuses a bundle whose inputs, toolchain or delivered bytes have moved on.
+/// reuses a bundle whose inputs, compiler or delivered bytes have moved on. A
+/// refusal that found a record names the part of the compiler identity that
+/// differs, so an operator sees why artwork is being recompiled.
 fn reusable_record(
     context: &BuildContext<'_>,
     plan: &'static dyn RecipePlan,
     entry: &ResourceEntry,
-) -> Option<(ConversionRecord, Value)> {
+) -> Reuse {
     let source = context.paths.source_path(&entry.resource_id);
     if !source.is_file() {
-        return None;
+        return Reuse::Missing;
     }
     let path = provenance::record_path(
         &context.paths.records_dir(),
         plan.name(),
         &entry.resource_id,
     );
-    let record = provenance::load_record(&path)?;
-    let consumed = BTreeMap::from([("swf".to_string(), fingerprint::sha256_file(&source).ok()?)]);
-    let fingerprints = resource_fingerprints(context, plan, entry, &consumed).ok()?;
+    let Some(record) = provenance::load_record(&path) else {
+        return Reuse::Missing;
+    };
+    let Ok(source_digest) = fingerprint::sha256_file(&source) else {
+        return Reuse::Missing;
+    };
+    let consumed = BTreeMap::from([("swf".to_string(), source_digest)]);
+    let Ok(fingerprints) = resource_fingerprints(context, plan, entry, &consumed) else {
+        return Reuse::Missing;
+    };
+    let changed = record
+        .compiler_identity
+        .differing_parts(&context.compiler_identity);
+    if !changed.is_empty() {
+        return Reuse::Refused(Refusal::Compiler(changed));
+    }
     if record.artwork_fingerprint != fingerprints.artwork
         || record.build_fingerprint != fingerprints.build
     {
-        return None;
+        return Reuse::Refused(Refusal::Inputs);
     }
     if !provenance::record_is_current(&record, &context.paths.delivery_root()) {
-        return None;
+        return Reuse::Refused(Refusal::Delivery);
     }
-    Some((record.clone(), record.diagnostics))
+    let diagnostics = record.diagnostics.clone();
+    Reuse::Reused {
+        files: record.files.keys().cloned().collect(),
+        diagnostics,
+    }
 }
 
 /// Reads one resource's source and fingerprints the conversion it would run.
@@ -556,7 +621,7 @@ fn publish(
         artwork_fingerprint: prepared.fingerprints.artwork,
         catalog_fingerprint: prepared.fingerprints.catalog,
         build_fingerprint: prepared.fingerprints.build,
-        compiler_identity: context.compiler_identity.to_string(),
+        compiler_identity: context.compiler_identity.clone(),
         options: Some(prepared.fingerprints.options),
         consumed: prepared.consumed,
         files: files.clone(),
@@ -609,7 +674,7 @@ fn resource_fingerprints(
         consumed,
         options: &options,
         corpus_stage: &corpus_stage,
-        compiler_identity: context.compiler_identity,
+        compiler_identity: &context.compiler_identity,
         runtime_fingerprint: &context.runtime_fingerprint,
     })?;
     Ok(Fingerprints {

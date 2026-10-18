@@ -19,7 +19,7 @@ use std::{fs, io};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::fingerprint;
+use super::fingerprint::{self, CompilerIdentity};
 use super::staging::install_bytes;
 use crate::wire;
 
@@ -27,8 +27,10 @@ use crate::wire;
 ///
 /// The number deliberately differs from the reference implementation's schema:
 /// its records describe a different layout, so a stale record is rejected outright
-/// instead of being read as if its fields meant the same thing.
-pub const RECORD_SCHEMA: u32 = 2;
+/// instead of being read as if its fields meant the same thing. It is also bumped
+/// whenever a field's shape changes, as the compiler identity did when it grew
+/// from one digest into the parts the reuse gate reports.
+pub const RECORD_SCHEMA: u32 = 3;
 
 /// Reserved recipe and resource name of the delivered runtime layer.
 pub const RUNTIME: &str = "_runtime";
@@ -103,7 +105,7 @@ pub struct ConversionRecord {
     /// Fingerprint of the artwork and the probed toolchain.
     pub build_fingerprint: String,
     /// Compiler identity of the build that wrote the record.
-    pub compiler_identity: String,
+    pub compiler_identity: CompilerIdentity,
     /// The normalized options, absent for a record that converts nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Options>,
@@ -134,7 +136,7 @@ impl Default for ConversionRecord {
             artwork_fingerprint: String::new(),
             catalog_fingerprint: String::new(),
             build_fingerprint: String::new(),
-            compiler_identity: String::new(),
+            compiler_identity: CompilerIdentity::default(),
             options: None,
             consumed: BTreeMap::new(),
             files: BTreeMap::new(),

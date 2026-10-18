@@ -16,10 +16,14 @@
 //! - the build fingerprint covers the artwork fingerprint and the versions of the
 //!   external tools the build probed.
 //!
-//! The compiler identity comes from `build.rs`, which digests the checked-in
-//! `Cargo.lock`, the resolved versions of `framewright` and `tdsheep-forge`, and
-//! `rustc -vV`. A dependency change therefore invalidates artwork instead of
-//! reusing a bundle that was built by different code.
+//! The compiler identity comes from `build.rs`, which digests the sources of the
+//! crates that convert or write delivered files, the embedded `runtime/` tree,
+//! and the resolved dependency graph — the checked-in `Cargo.lock`, the resolved
+//! versions of `framewright` and `tdsheep-forge`, and `rustc -vV`. A source or
+//! dependency change therefore invalidates artwork instead of reusing a bundle
+//! that was built by different code. The Godot extension binary is resolved at
+//! run time, the way the pipeline resolves it, so a build that launches another
+//! extension is also a different compiler.
 
 use std::collections::BTreeMap;
 use std::io::Read as _;
@@ -28,15 +32,78 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{fs, io, thread};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::provenance::Options;
 use crate::wire;
 
-/// The compiler identity `build.rs` recorded for this binary.
-pub const COMPILER_IDENTITY: &str = env!("TDSHEEP_FORGE_COMPILER_IDENTITY");
+/// Recorded for [`CompilerIdentity::extension`] when no extension is present.
+pub const ABSENT_EXTENSION: &str = "absent";
+
+/// The parts of the compiler identity, each the digest of one component.
+///
+/// The record keeps the parts separate rather than one folded digest so the reuse
+/// gate can name which part moved on, telling an operator why artwork is being
+/// recompiled.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompilerIdentity {
+    /// The sources of the crates that convert or write delivered files.
+    pub sources: String,
+    /// The embedded delivered runtime layer.
+    pub runtime: String,
+    /// The resolved dependency graph and the compiler that built it.
+    pub toolchain: String,
+    /// The digest of the launched Godot extension, or [`ABSENT_EXTENSION`].
+    pub extension: String,
+}
+
+impl CompilerIdentity {
+    /// Returns the identity of the running build.
+    ///
+    /// The source, runtime and toolchain parts are baked in by `build.rs`; the
+    /// extension is resolved the way the pipeline resolves it, so pointing the
+    /// build at another extension binary moves the identity.
+    pub fn current() -> Self {
+        Self {
+            sources: env!("TDSHEEP_FORGE_COMPILER_SOURCES").to_string(),
+            runtime: env!("TDSHEEP_FORGE_COMPILER_RUNTIME").to_string(),
+            toolchain: env!("TDSHEEP_FORGE_COMPILER_TOOLCHAIN").to_string(),
+            extension: extension_digest(),
+        }
+    }
+
+    /// Returns the names of the parts that differ from `other`, in fixed order.
+    pub fn differing_parts(&self, other: &Self) -> Vec<&'static str> {
+        let mut parts = Vec::new();
+        if self.sources != other.sources {
+            parts.push("sources");
+        }
+        if self.runtime != other.runtime {
+            parts.push("runtime");
+        }
+        if self.toolchain != other.toolchain {
+            parts.push("toolchain");
+        }
+        if self.extension != other.extension {
+            parts.push("extension");
+        }
+        parts
+    }
+}
+
+/// Returns the digest of the extension library the build launches.
+///
+/// A library that cannot be resolved or read records [`ABSENT_EXTENSION`] rather
+/// than being left out: a build that runs without the extension is a different
+/// compiler than one that runs with it.
+fn extension_digest() -> String {
+    crate::export::extension_library()
+        .ok()
+        .and_then(|path| sha256_file(&path).ok())
+        .unwrap_or_else(|| ABSENT_EXTENSION.to_string())
+}
 
 /// External tools whose version a build records when it finds them.
 ///
@@ -120,7 +187,7 @@ pub struct ArtworkInput<'a> {
     /// The delivered files a recipe's corpus stage produced for several resources.
     pub corpus_stage: &'a BTreeMap<String, String>,
     /// The compiler identity of the running build.
-    pub compiler_identity: &'a str,
+    pub compiler_identity: &'a CompilerIdentity,
     /// Fingerprint of the delivered runtime layer.
     pub runtime_fingerprint: &'a str,
 }
@@ -132,7 +199,7 @@ pub fn artwork_fingerprint(input: &ArtworkInput<'_>) -> Result<String, serde_jso
         consumed: &'a BTreeMap<String, String>,
         options: &'a Options,
         shared: &'a BTreeMap<String, String>,
-        compiler: &'a str,
+        compiler: &'a CompilerIdentity,
         runtime: &'a str,
     }
     fingerprint(&Projection {

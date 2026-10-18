@@ -1,11 +1,19 @@
 //! Records the compiler identity every build fingerprint is built from.
 //!
 //! A converted bundle may only be reused when the code that produced it is
-//! unchanged, so the identity covers the resolved dependency graph rather than
-//! any source file of this crate: the checked-in `Cargo.lock`, the resolved
+//! unchanged, so the identity covers three kinds of content: the sources of the
+//! crates that convert or write delivered files, the embedded `runtime/` tree,
+//! and the resolved dependency graph — the checked-in `Cargo.lock`, the resolved
 //! versions of `framewright` and `tdsheep-forge`, and the `rustc` that compiled
-//! them. The result is a digest, so it reaches the crate as a single environment
-//! value and never carries a path, a host name or a timestamp into a record.
+//! them. Each part is a digest, so it reaches the crate as three environment
+//! values and never carries a path, a host name or a timestamp into a record.
+//!
+//! The Godot extension binary is the fourth part of the identity, but it belongs
+//! to the running build rather than this compile: a build may point at a
+//! different extension, so the crate resolves and digests it at run time.
+
+#[path = "src/build/source_digest.rs"]
+mod source_digest;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,8 +24,16 @@ use sha2::{Digest, Sha256};
 /// Crates whose resolved version participates in the identity.
 const CRATES: [&str; 2] = ["framewright", "tdsheep-forge"];
 
-/// Environment variable carrying the identity to the crate.
-const IDENTITY_VARIABLE: &str = "TDSHEEP_FORGE_COMPILER_IDENTITY";
+/// Source trees whose content decides converted bytes.
+const SOURCE_TREES: [&str; 2] = ["crates/framewright/src", "crates/tdsheep-forge/src"];
+
+/// The delivered runtime layer the sources embed.
+const RUNTIME_TREE: &str = "runtime";
+
+/// Environment variables carrying the identity to the crate.
+const SOURCES_VARIABLE: &str = "TDSHEEP_FORGE_COMPILER_SOURCES";
+const RUNTIME_VARIABLE: &str = "TDSHEEP_FORGE_COMPILER_RUNTIME";
+const TOOLCHAIN_VARIABLE: &str = "TDSHEEP_FORGE_COMPILER_TOOLCHAIN";
 
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("cargo sets this"));
@@ -33,22 +49,34 @@ fn main() {
         let manifest = workspace.join("crates").join(crate_name).join("Cargo.toml");
         println!("cargo:rerun-if-changed={}", manifest.display());
     }
+    for tree in SOURCE_TREES {
+        println!("cargo:rerun-if-changed={}", workspace.join(tree).display());
+    }
+    println!(
+        "cargo:rerun-if-changed={}",
+        workspace.join(RUNTIME_TREE).display()
+    );
+
+    let sources =
+        source_digest::tree_digest(&workspace, &SOURCE_TREES).expect("the sources are readable");
+    let runtime = source_digest::tree_digest(&workspace, &[RUNTIME_TREE])
+        .expect("the runtime layer is readable");
 
     let lock_bytes = fs::read(&lock).unwrap_or_default();
     let lock_text = String::from_utf8_lossy(&lock_bytes);
-    let mut payload = format!("lock {:x}\n", Sha256::digest(&lock_bytes));
+    let mut toolchain = format!("lock {:x}\n", Sha256::digest(&lock_bytes));
     for crate_name in CRATES {
         let version = locked_version(&lock_text, crate_name).unwrap_or_else(|| "unknown".into());
-        payload.push_str(&format!("crate {crate_name} {version}\n"));
+        toolchain.push_str(&format!("crate {crate_name} {version}\n"));
     }
-    payload.push_str("rustc ");
-    payload.push_str(&rustc_version().unwrap_or_else(|| "unknown".into()));
-    payload.push('\n');
+    toolchain.push_str("rustc ");
+    toolchain.push_str(&rustc_version().unwrap_or_else(|| "unknown".into()));
+    toolchain.push('\n');
+    let toolchain = format!("{:x}", Sha256::digest(toolchain.as_bytes()));
 
-    println!(
-        "cargo:rustc-env={IDENTITY_VARIABLE}={:x}",
-        Sha256::digest(payload.as_bytes())
-    );
+    println!("cargo:rustc-env={SOURCES_VARIABLE}={sources}");
+    println!("cargo:rustc-env={RUNTIME_VARIABLE}={runtime}");
+    println!("cargo:rustc-env={TOOLCHAIN_VARIABLE}={toolchain}");
 }
 
 /// Returns the resolved version of one package in a `Cargo.lock`.

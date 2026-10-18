@@ -7,7 +7,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use serde_json::json;
-use tdsheep_forge::build::fingerprint::{self, ArtworkInput};
+use tdsheep_forge::build::fingerprint::{self, ArtworkInput, CompilerIdentity};
 use tdsheep_forge::build::orchestrator::{OWNED_NAME, OWNED_SCHEMA, OwnershipLedger};
 use tdsheep_forge::build::{
     BuildKind, BuildOptions, BuildPaths, BuildReport, Recipe, Status, provenance,
@@ -108,7 +108,7 @@ fn a_second_build_reuses_every_resource() {
     );
     assert_eq!(
         record.compiler_identity,
-        fingerprint::COMPILER_IDENTITY,
+        CompilerIdentity::current(),
         "the record names the compiler that produced it"
     );
     let options = record.options.as_ref().expect("the options are recorded");
@@ -158,7 +158,7 @@ fn a_second_build_reuses_every_resource() {
 }
 
 #[test]
-fn a_record_from_another_compiler_is_not_reused() {
+fn a_source_only_compiler_change_forces_a_rebuild() {
     let directory = support::test_directory("reuse-compiler");
     let paths = support::corpus(&directory);
     build(&paths);
@@ -166,9 +166,16 @@ fn a_record_from_another_compiler_is_not_reused() {
     let mut record = provenance::load_record(&path).expect("the record is written");
     let artwork = record.artwork_fingerprint.clone();
 
-    // Rebuild the record as another compiler would have left it: internally
-    // consistent, but written from a different dependency graph.
-    let compiler_identity = "0".repeat(64);
+    // Rebuild the record as a build of different sources would have left it:
+    // only the source part of the compiler identity moves on, every other part
+    // stays exactly as this build records it.
+    let mut compiler_identity = record.compiler_identity.clone();
+    compiler_identity.sources = "0".repeat(64);
+    assert_eq!(
+        compiler_identity.differing_parts(&record.compiler_identity),
+        ["sources"],
+        "the record differs from this compiler in its sources alone"
+    );
     let other = fingerprint::artwork_fingerprint(&ArtworkInput {
         consumed: &record.consumed,
         options: record.options.as_ref().expect("the options are recorded"),
@@ -178,7 +185,7 @@ fn a_record_from_another_compiler_is_not_reused() {
     })
     .expect("the projection encodes");
     assert_ne!(other, artwork, "another compiler is another artwork");
-    record.compiler_identity = compiler_identity;
+    record.compiler_identity = compiler_identity.clone();
     record.build_fingerprint =
         fingerprint::build_fingerprint(&other, &record.toolchain).expect("it encodes");
     record.artwork_fingerprint = other;
@@ -188,10 +195,10 @@ fn a_record_from_another_compiler_is_not_reused() {
     assert_eq!(
         second.outcomes[0].status,
         Status::Ok,
-        "another compiler's record is converted again"
+        "a source-only compiler change is converted again"
     );
     let refreshed = provenance::load_record(&path).expect("the record is rewritten");
-    assert_eq!(refreshed.compiler_identity, fingerprint::COMPILER_IDENTITY);
+    assert_eq!(refreshed.compiler_identity, CompilerIdentity::current());
     assert_eq!(refreshed.artwork_fingerprint, artwork);
     let _ = fs::remove_dir_all(&directory);
 }

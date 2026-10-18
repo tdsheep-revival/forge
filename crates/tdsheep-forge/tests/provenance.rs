@@ -6,9 +6,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use serde_json::json;
-use tdsheep_forge::build::fingerprint::{self, ArtworkInput, Toolchain};
+use tdsheep_forge::build::fingerprint::{
+    self, ABSENT_EXTENSION, ArtworkInput, CompilerIdentity, Toolchain,
+};
 use tdsheep_forge::build::provenance::{self, ConversionRecord, Options, RECORD_SCHEMA};
+use tdsheep_forge::build::source_digest::tree_digest;
 use tdsheep_forge::compile::Diagnostics;
+
+/// Returns a synthetic compiler identity, one distinct digest per part.
+fn identity() -> CompilerIdentity {
+    CompilerIdentity {
+        sources: "1".repeat(64),
+        runtime: "2".repeat(64),
+        toolchain: "3".repeat(64),
+        extension: "4".repeat(64),
+    }
+}
 
 /// Returns the diagnostics a synthetic conversion reports.
 fn diagnostics() -> Diagnostics {
@@ -37,7 +50,7 @@ fn sample_record() -> ConversionRecord {
         artwork_fingerprint: "a".repeat(64),
         catalog_fingerprint: "b".repeat(64),
         build_fingerprint: "c".repeat(64),
-        compiler_identity: "d".repeat(64),
+        compiler_identity: identity(),
         options: Some(options()),
         consumed: BTreeMap::from([("swf".to_string(), "e".repeat(64))]),
         delivery_hash: fingerprint::aggregate(&files),
@@ -53,7 +66,7 @@ fn artwork(
     consumed: &BTreeMap<String, String>,
     options: &Options,
     stage: &BTreeMap<String, String>,
-    compiler: &str,
+    compiler: &CompilerIdentity,
     runtime: &str,
 ) -> String {
     fingerprint::artwork_fingerprint(&ArtworkInput {
@@ -94,22 +107,97 @@ fn the_empty_projection_fingerprints_the_empty_object() {
 }
 
 #[test]
-fn the_recorded_compiler_identity_is_a_digest() {
-    let identity = fingerprint::COMPILER_IDENTITY;
-    assert_eq!(identity.len(), 64, "the build script records one digest");
+fn every_part_of_the_recorded_compiler_identity_is_a_digest() {
+    let current = CompilerIdentity::current();
+    for (part, digest) in [
+        ("sources", &current.sources),
+        ("runtime", &current.runtime),
+        ("toolchain", &current.toolchain),
+    ] {
+        assert_eq!(
+            digest.len(),
+            64,
+            "the build script records one {part} digest"
+        );
+        assert!(
+            digest
+                .chars()
+                .all(|character| character.is_ascii_hexdigit()),
+            "unexpected {part} {digest}"
+        );
+    }
+    let extension = &current.extension;
     assert!(
-        identity
-            .chars()
-            .all(|character| character.is_ascii_hexdigit()),
-        "unexpected identity {identity}"
+        extension == ABSENT_EXTENSION
+            || (extension.len() == 64
+                && extension
+                    .chars()
+                    .all(|character| character.is_ascii_hexdigit())),
+        "the extension is a digest or the absent marker, got {extension}"
     );
+}
+
+#[test]
+fn a_compiler_identity_names_the_parts_that_differ() {
+    let base = identity();
+    assert!(base.differing_parts(&base).is_empty());
+
+    let mut sources = base.clone();
+    sources.sources = "0".repeat(64);
+    assert_eq!(sources.differing_parts(&base), ["sources"]);
+
+    let mut both = sources.clone();
+    both.toolchain = "0".repeat(64);
+    assert_eq!(both.differing_parts(&base), ["sources", "toolchain"]);
+}
+
+#[test]
+fn a_tree_digest_depends_on_content_alone() {
+    let directory = support::test_directory("tree-digest");
+    let tree = directory.join("crate");
+    fs::create_dir_all(tree.join("nested")).expect("the synthetic tree is created");
+    fs::write(tree.join("a.rs"), b"a").expect("a source file is written");
+    fs::write(tree.join("nested/b.rs"), b"b").expect("a nested source file is written");
+    fs::write(directory.join("outside.txt"), b"outside").expect("an outside file is written");
+
+    let first = tree_digest(&directory, &["crate"]).expect("the tree is readable");
+    assert_eq!(
+        first,
+        tree_digest(&directory, &["crate"]).expect("the tree is readable"),
+        "two digests of one unchanged tree are equal"
+    );
+    assert_ne!(
+        first,
+        tree_digest(&directory, &[]).expect("no trees digest the empty list"),
+        "a tree is not the same as no trees"
+    );
+
+    fs::write(tree.join("a.rs"), b"A").expect("the source file is edited");
+    let edited = tree_digest(&directory, &["crate"]).expect("the tree is readable");
+    assert_ne!(
+        first, edited,
+        "a file inside the fingerprinted set moves the digest"
+    );
+
+    fs::write(directory.join("outside.txt"), b"changed").expect("the outside file is edited");
+    assert_eq!(
+        edited,
+        tree_digest(&directory, &["crate"]).expect("the tree is readable"),
+        "a file outside the fingerprinted set does not"
+    );
+
+    assert!(
+        tree_digest(&directory, &["missing"]).is_err(),
+        "a tree that cannot be read is an error, never a silently empty digest"
+    );
+    let _ = fs::remove_dir_all(&directory);
 }
 
 #[test]
 fn an_artwork_fingerprint_covers_every_input() {
     let consumed = BTreeMap::from([("swf".to_string(), "1".repeat(64))]);
     let stage = BTreeMap::from([("monsters/shared/atlas_0.svg".to_string(), "2".repeat(64))]);
-    let base = artwork(&consumed, &options(), &stage, "compiler", "runtime");
+    let base = artwork(&consumed, &options(), &stage, &identity(), "runtime");
 
     let other_consumed = BTreeMap::from([("swf".to_string(), "3".repeat(64))]);
     let other_stage = BTreeMap::from([("monsters/shared/atlas_0.svg".to_string(), "4".repeat(64))]);
@@ -119,14 +207,23 @@ fn an_artwork_fingerprint_covers_every_input() {
     other_rates
         .sprite_frame_rates
         .insert("11".to_string(), 30.0);
+    // One identity part at a time, so the fingerprint provably covers each.
+    let mut other_sources = identity();
+    other_sources.sources = "5".repeat(64);
+    let mut other_toolchain = identity();
+    other_toolchain.toolchain = "6".repeat(64);
+    let mut other_extension = identity();
+    other_extension.extension = ABSENT_EXTENSION.to_string();
 
     let varied = [
-        artwork(&other_consumed, &options(), &stage, "compiler", "runtime"),
-        artwork(&consumed, &other_profile, &stage, "compiler", "runtime"),
-        artwork(&consumed, &other_rates, &stage, "compiler", "runtime"),
-        artwork(&consumed, &options(), &other_stage, "compiler", "runtime"),
-        artwork(&consumed, &options(), &stage, "other compiler", "runtime"),
-        artwork(&consumed, &options(), &stage, "compiler", "other runtime"),
+        artwork(&other_consumed, &options(), &stage, &identity(), "runtime"),
+        artwork(&consumed, &other_profile, &stage, &identity(), "runtime"),
+        artwork(&consumed, &other_rates, &stage, &identity(), "runtime"),
+        artwork(&consumed, &options(), &other_stage, &identity(), "runtime"),
+        artwork(&consumed, &options(), &stage, &other_sources, "runtime"),
+        artwork(&consumed, &options(), &stage, &other_toolchain, "runtime"),
+        artwork(&consumed, &options(), &stage, &other_extension, "runtime"),
+        artwork(&consumed, &options(), &stage, &identity(), "other runtime"),
     ];
     let unique: BTreeSet<&String> = varied.iter().chain([&base]).collect();
     assert_eq!(
@@ -237,7 +334,7 @@ fn a_record_from_another_schema_is_not_reused() {
     .expect("the foreign record is written");
 
     assert_eq!(
-        RECORD_SCHEMA, 2,
+        RECORD_SCHEMA, 3,
         "this build never reads the reference schema"
     );
     assert!(

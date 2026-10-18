@@ -86,8 +86,10 @@ it into the ignored `playground/framewright/`, and re-locks
 ## Godot boundary
 
 The CLI launches Godot; it never links the extension as a library. One host
-project per build, one import and one measurement invocation per pass barrier
-across the whole corpus, so engine runs do not scale with the resource count.
+project per build: the optimization barriers share one, with one import and one
+measurement invocation per pass barrier across the whole corpus, and the final
+export shares one, with one import and one scene-building invocation for every
+rebuilt map together, so engine runs do not scale with the resource count.
 
 - Supervise every child with a deadline, terminate and reap on expiry, drain
   stdout/stderr on threads, and treat `SCRIPT ERROR:`/`ERROR:` output, a nonzero
@@ -114,8 +116,9 @@ it: the delivered form of an asset decides which passes may touch it.
 ## Provenance
 
 Every conversion records SHA-256 certificates for the source bytes, the
-normalized options, the corpus stage hashes, a compiler identity derived from
-`Cargo.lock`, the resolved crate versions and `rustc -vV`, the toolchain, every
+normalized options, the corpus stage hashes, a compiler identity derived from the
+converter's sources, the embedded `runtime/` tree, `Cargo.lock`, the resolved
+crate versions, `rustc -vV` and the launched Godot extension, the toolchain, every
 delivered file and an aggregate delivery hash. Reuse requires matching artwork
 and build fingerprints *and* every recorded file still present with its hash. A
 manifest-only change refreshes a catalog without recompiling artwork. Records

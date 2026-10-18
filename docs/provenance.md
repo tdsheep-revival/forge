@@ -14,13 +14,16 @@ whitespace, no absolute paths, no timestamps.
 | `artwork_fingerprint` | consumed source bytes, normalized options, corpus stage hashes, `compiler_identity` | a change recompiles artwork |
 | `catalog_fingerprint` | the manifest projection alone | a manifest-only edit refreshes the catalog without recompiling artwork |
 | `build_fingerprint` | artwork + probed toolchain versions | a toolchain change invalidates a build |
-| `compiler_identity` | bytes of `Cargo.lock`, resolved `framewright`/`tdsheep-forge` versions, `rustc -vV` | a dependency change invalidates artwork instead of reusing it under a different compiler |
+| `compiler_identity` | the sources of `framewright` and `tdsheep-forge`, the embedded `runtime/` tree, the bytes of `Cargo.lock`, the resolved `framewright`/`tdsheep-forge` versions and `rustc -vV`, and the digest of the launched Godot extension (or its absence) | a source, runtime, dependency or extension change invalidates artwork instead of reusing it under a different compiler |
+
+The compiler identity is recorded as four named digests — `sources`, `runtime`,
+`toolchain` and `extension` — so a refusal can name what moved on.
 
 ## Records
 
-A `ConversionRecord` (schema 2) holds the recipe, resource, the three
-fingerprints, compiler identity, options, consumed inputs, every delivered file
-with its hash, the delivery hash, diagnostics and the toolchain. The schema
+A `ConversionRecord` (schema 3) holds the recipe, resource, the three
+fingerprints, the compiler identity, options, consumed inputs, every delivered
+file with its hash, the delivery hash, diagnostics and the toolchain. The schema
 number is this implementation's own: a record written by the superseded Python
 pipeline is rejected explicitly rather than misread.
 
@@ -32,8 +35,11 @@ A resource is reused only when:
 2. every recorded delivered file is still present with its recorded hash.
 
 Anything else — a touched source, an option change, a dependency change, a
-corrupted or missing delivered file — recompiles that resource. `--force` skips
-the gate. `--only` merges into the recorded ownership instead of replacing it.
+corrupted or missing delivered file — recompiles that resource. A refusal names
+the part of the compiler identity that differs (`sources`, `runtime`, `toolchain`
+or `extension`), so an operator sees why artwork is being recompiled. `--force`
+skips the gate. `--only` merges into the recorded ownership instead of replacing
+it.
 
 ## Ownership
 
@@ -46,8 +52,11 @@ what a preserved resource draws.
 
 Conversions are staged and published atomically per resource. A failure keeps the
 previous delivered files and catalog entry, writes
-`intermediate/failures/<recipe>/<resource>.json`, and makes the run exit 1. A
-recipe whose shared payload changes replaces it in one step.
+`intermediate/failures/<recipe>/<resource>.json`, and makes the run exit 1. Shared
+artwork is staged with the resource that delivers it and moved into the delivery
+only once that resource's bundle is published, so a publication that fails after
+it prepared its shared files leaves the delivery exactly as it was and removes
+only the files that attempt introduced.
 
 ## Playground lock
 
