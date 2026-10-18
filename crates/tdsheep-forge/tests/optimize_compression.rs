@@ -346,9 +346,14 @@ fn delivered(
     plan: &mut tdsheep_forge::compile::map::MapPlan,
     directory: &std::path::Path,
 ) -> std::collections::BTreeMap<String, Vec<u8>> {
-    let artifacts =
-        tdsheep_forge::delivery::map::convert_scene(tools, plan, ROOT_NAMESPACE, directory)
-            .expect("the map is converted");
+    let mut plans = [plan];
+    let mut artifacts =
+        tdsheep_forge::delivery::map::convert_scenes(tools, &mut plans, ROOT_NAMESPACE, directory)
+            .expect("the batch converts");
+    let artifacts = artifacts
+        .pop()
+        .expect("the batch answers the one plan")
+        .expect("the map is converted");
     artifacts
         .files
         .into_iter()

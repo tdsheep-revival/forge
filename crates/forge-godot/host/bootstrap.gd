@@ -1,17 +1,18 @@
 extends SceneTree
-## Builds one map scene inside the throwaway project the host staged for it.
+## Builds every map scene of one batch inside the throwaway project the host
+## staged for it.
 ##
-## The host runs this script with two user arguments, the job and the report:
+## The host runs this script with two user arguments, the batch and the report:
 ##
-##     godot --headless --path <project> --script res://bootstrap.gd -- <job> <report>
+##     godot --headless --path <project> --script res://bootstrap.gd -- <batch> <report>
 ##
-## Nothing is decided here. Every export project holds exactly one scene, so the
-## script looks the builder class up, hands it the two paths and quits with the
-## code it returned. A builder that is not registered is reported together with
-## the recipe that builds it, because a stale or missing library would otherwise
-## look like a job that produced nothing.
+## Nothing is decided here. Every export project holds the scenes of one build,
+## so the script looks the builder class up, hands it the two paths and quits with
+## the code it returned. A builder that is not registered is reported together
+## with the recipe that builds it, because a stale or missing library would
+## otherwise look like a batch that produced nothing.
 
-## The extension class that builds, saves, reloads and inspects the scene.
+## The extension class that builds, saves, reloads and inspects the scenes.
 const BUILDER := "ForgeGodotSceneBuilder"
 ## The recipe that rebuilds the extension library.
 const RECIPE := "just build-godot"
@@ -20,7 +21,7 @@ func _init() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	if arguments.size() < 2:
 		push_error(
-			"forge-godot: expected the job and the report path, got %d argument(s)"
+			"forge-godot: expected the batch and the report path, got %d argument(s)"
 			% arguments.size()
 		)
 		quit(2)

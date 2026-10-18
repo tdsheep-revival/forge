@@ -1,11 +1,13 @@
-//! The engine half of the build: one throwaway Godot project per scene.
+//! The engine half of the build: one throwaway Godot project per batch.
 //!
 //! Godot is the only writer of a delivered scene. The compiler produces a
-//! typed [`ExportJob`] instead of markup, [`host`] materializes it into a
-//! staging project and supervises the engine process that constructs, packs,
-//! saves, reloads and inspects the scene, and [`report`] is the evidence that
+//! typed [`ExportBatch`] of [`ExportJob`]s instead of markup — every scene a
+//! build rebuilt, in one request — and [`host`] materializes it into a staging
+//! project and supervises the engine process that constructs, packs, saves,
+//! reloads and inspects every scene in one run. [`report`] is the evidence that
 //! comes back: the produced files with their digests, which the host verifies
-//! before the delivery accepts anything.
+//! before the delivery accepts anything. A scene the engine could not build is
+//! reported inside the batch, so its failure never hides the other scenes'.
 //!
 //! External tools are resolved once per build. `godot` is required and `resvg`
 //! is required only when a job asks for a rasterised asset, because the
@@ -23,10 +25,10 @@ use std::time::{Duration, Instant};
 use std::{env, fs, io, thread};
 
 pub use job::{
-    AssetFormat, AssetSpec, CONTRACT_VERSION, Color, ExportJob, MaterialSpec, NodeSpec, Scalar,
-    Transform,
+    AssetFormat, AssetSpec, CONTRACT_VERSION, Color, ExportBatch, ExportJob, MaterialSpec,
+    NodeSpec, Scalar, Transform,
 };
-pub use report::{ExportReport, ExportedFile};
+pub use report::{ExportBatchReport, ExportReport, ExportedFile};
 
 use crate::build::staging::unique_suffix;
 

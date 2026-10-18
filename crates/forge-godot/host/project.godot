@@ -1,6 +1,6 @@
-; One throwaway map scene export project. The host copies this file into a
-; staging project, next to the built extension library, the delivered runtime
-; layer and the assets of the job it is about to build.
+; One throwaway map scene export project per build. The host copies this file
+; into a staging project, next to the built extension library, the delivered
+; runtime layer and the assets of every job the batch is about to build.
 ;
 ; The renderer is the compatibility renderer because a map scene is 2D only and
 ; the export runs headless: no Vulkan device, no driver and no display server is

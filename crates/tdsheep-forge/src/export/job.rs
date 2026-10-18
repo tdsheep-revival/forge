@@ -1,10 +1,11 @@
-//! The job a Godot scene export runs from.
+//! The scene jobs a Godot export runs from.
 //!
-//! The job is the complete description of one scene, and it is the only thing
-//! that crosses into the engine process: a flat list of nodes addressed by
+//! A job is the complete description of one scene, and a batch is every job a
+//! build rebuilt, in one request. Together they are the only thing that crosses
+//! into the engine process: for each scene a flat list of nodes addressed by
 //! index, the assets they draw, and the paths the scene is saved to. No plan
-//! type, no source document and no repository path travels with it, so the
-//! engine side never has to know what produced the job.
+//! type, no source document and no repository path travels with them, so the
+//! engine side never has to know what produced a job.
 //!
 //! Node and asset names are the delivered ones. A node's `properties` map holds
 //! the engine properties the scene sets explicitly; a key beginning with
@@ -34,13 +35,19 @@ use crate::optimize::measure::ImportSettings;
 /// tiling draws its solid cells, and the color a coverage plane is drawn in.
 /// Revision 6 adds the imported-texture compression a refinement pass accepted,
 /// which the host seeds into the asset's import sidecar before the import pass.
-pub const CONTRACT_VERSION: u32 = 6;
+/// Revision 7 batches the export: one request carries every scene a build
+/// rebuilt, and the engine answers with one report per job, so the final export
+/// costs one import and one scene-building invocation for the whole corpus
+/// instead of one of each per map.
+pub const CONTRACT_VERSION: u32 = 7;
 
 /// Everything one scene export needs.
 ///
-/// `project_dir` is the throwaway Godot project the job runs in. The scene,
-/// the assets and the readable scene all live under the delivered namespace
-/// inside it, so the produced bytes are publishable as they are.
+/// `project_dir` is the throwaway Godot project the job runs in; every job of
+/// one batch names the same project, because the batch shares one import pass
+/// and one scene-building run. The scene, the assets and the readable scene all
+/// live under the delivered namespace inside it, so the produced bytes are
+/// publishable as they are.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExportJob {
@@ -62,6 +69,22 @@ pub struct ExportJob {
     pub assets: Vec<AssetSpec>,
     /// What the compiler measured, echoed into the report.
     pub diagnostics: MapDiagnostics,
+}
+
+/// One build's scene export: every rebuilt map's job, in one request.
+///
+/// The batch is what lets the final export share one host session: a single
+/// project holds every scene's assets, the engine imports it once, and one
+/// script run builds, saves, reloads and inspects every scene. A job that fails
+/// is answered with a failed report of its own instead of stopping the batch, so
+/// a map that cannot be built never hides the ones that can.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportBatch {
+    /// Contract revision the batch was written with.
+    pub contract: u32,
+    /// One job per scene, in the order the delivery reports them.
+    pub jobs: Vec<ExportJob>,
 }
 
 /// One node of the scene.

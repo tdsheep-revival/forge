@@ -3,7 +3,9 @@
 //! The engine side deserializes exactly these types into a scene, so the JSON
 //! form is a contract: a field the engine does not know, a missing field, an
 //! unknown node kind or an unknown scalar kind has to fail loudly instead of
-//! being interpreted as something else.
+//! being interpreted as something else. The export batch and its report are part
+//! of the same contract: a batch carries every rebuilt map's job, so a field the
+//! engine does not know there would be read as a scene it was never handed.
 
 use std::path::PathBuf;
 
@@ -11,8 +13,8 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 use tdsheep_forge::compile::map::MapDiagnostics;
 use tdsheep_forge::export::{
-    AssetFormat, AssetSpec, CONTRACT_VERSION, Color, ExportJob, ExportReport, ExportedFile,
-    MaterialSpec, NodeSpec, Scalar, Transform,
+    AssetFormat, AssetSpec, CONTRACT_VERSION, Color, ExportBatch, ExportBatchReport, ExportJob,
+    ExportReport, ExportedFile, MaterialSpec, NodeSpec, Scalar, Transform,
 };
 
 /// Returns the diagnostics a synthetic job carries.
@@ -326,4 +328,80 @@ fn the_contract_revision_is_recorded_in_both_directions() {
     stale["contract"] = json!(CONTRACT_VERSION + 1);
     let job: ExportJob = serde_json::from_value(stale).expect("the job still decodes");
     assert_ne!(job.contract, CONTRACT_VERSION);
+}
+
+/// Returns the batch of one job, as a build that rebuilt one map sends.
+fn batch() -> ExportBatch {
+    ExportBatch {
+        contract: CONTRACT_VERSION,
+        jobs: vec![job()],
+    }
+}
+
+/// Returns the batch report that answers [`batch`].
+fn batch_report() -> ExportBatchReport {
+    ExportBatchReport {
+        contract: CONTRACT_VERSION,
+        reports: vec![report()],
+    }
+}
+
+#[test]
+fn the_batch_round_trips_and_carries_its_jobs_in_order() {
+    let batch = batch();
+    let encoded = serde_json::to_value(&batch).expect("a batch encodes");
+    let decoded: ExportBatch = serde_json::from_value(encoded.clone()).expect("a batch decodes");
+    assert_eq!(decoded, batch, "the batch survives a round trip");
+    assert_eq!(encoded["contract"], json!(CONTRACT_VERSION));
+    assert_eq!(
+        encoded["jobs"][0]["scene_path"],
+        json!("res://framewright/maps/m1/map.scn")
+    );
+    let report = batch_report();
+    let encoded = serde_json::to_value(&report).expect("a batch report encodes");
+    let decoded: ExportBatchReport =
+        serde_json::from_value(encoded.clone()).expect("a batch report decodes");
+    assert_eq!(decoded, report, "the batch report survives a round trip");
+    assert_eq!(encoded["reports"][0]["nodes"], json!(4));
+    assert_eq!(encoded["reports"][0]["contract"], json!(CONTRACT_VERSION));
+}
+
+#[test]
+fn an_unknown_batch_field_is_rejected() {
+    let mut encoded = serde_json::to_value(batch()).expect("a batch encodes");
+    encoded["timings"] = json!([1, 2]);
+    let error = serde_json::from_value::<ExportBatch>(encoded).expect_err("the field is unknown");
+    assert!(error.to_string().contains("timings"), "unexpected: {error}");
+}
+
+#[test]
+fn a_missing_batch_field_is_rejected() {
+    let mut encoded = serde_json::to_value(batch()).expect("a batch encodes");
+    encoded
+        .as_object_mut()
+        .expect("a batch is an object")
+        .remove("jobs");
+    let error = serde_json::from_value::<ExportBatch>(encoded).expect_err("the field is required");
+    assert!(error.to_string().contains("jobs"), "unexpected: {error}");
+}
+
+#[test]
+fn an_unknown_batch_report_field_is_rejected() {
+    let mut encoded = serde_json::to_value(batch_report()).expect("a batch report encodes");
+    encoded["timings"] = json!(3);
+    let error =
+        serde_json::from_value::<ExportBatchReport>(encoded).expect_err("the field is unknown");
+    assert!(error.to_string().contains("timings"), "unexpected: {error}");
+}
+
+#[test]
+fn a_missing_batch_report_field_is_rejected() {
+    let mut encoded = serde_json::to_value(batch_report()).expect("a batch report encodes");
+    encoded
+        .as_object_mut()
+        .expect("a batch report is an object")
+        .remove("reports");
+    let error =
+        serde_json::from_value::<ExportBatchReport>(encoded).expect_err("the field is required");
+    assert!(error.to_string().contains("reports"), "unexpected: {error}");
 }

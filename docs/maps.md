@@ -22,13 +22,16 @@ typed plan; the engine builds and saves the scene.
 
 ## What the engine does
 
-`forge-godot` receives an `ExportJob` and constructs the scene through engine
-APIs: nodes, sprites, atlas/tile regions, polygon geometry, materials, the runtime
-script and its exported properties. It sets node ownership explicitly, assigns
-stable subresource identities, packs and saves a compressed `.scn` (plus a
-readable `.tscn` for intermediates), then reloads the saved scene and inspects
-node types and properties before reporting success. A layout it cannot prove is
-rejected, never guessed at.
+`forge-godot` receives one `ExportBatch` — every rebuilt map's `ExportJob` in a
+single request — and constructs each scene through engine APIs: nodes, sprites,
+atlas/tile regions, polygon geometry, materials, the runtime script and its
+exported properties. It sets node ownership explicitly, assigns stable
+subresource identities, packs and saves a compressed `.scn` (plus a readable
+`.tscn` for intermediates), then reloads every saved scene and inspects node
+types and properties before reporting success. A layout it cannot prove is
+rejected, never guessed at. The whole corpus shares one host project, so the
+engine imports it once and builds every scene in one run; a scene that cannot be
+built is reported as that scene's failure and never stops the batch.
 
 ## Shared artwork
 

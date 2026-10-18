@@ -17,8 +17,8 @@ use crate::build::context::{BuildContext, Profile, Recipe};
 use crate::build::provenance::{self, Options};
 use crate::compile::map::MapPlan;
 use crate::delivery::catalog::CatalogRow;
-use crate::delivery::{DeliveredFile, DeliveryError, map};
-use crate::export::GodotTools;
+use crate::delivery::map::{self, MapArtifacts};
+use crate::delivery::{DeliveredFile, DeliveryError};
 use crate::manifest::{self, ManifestError, ResourceEntry};
 use crate::{compile, export, optimize, wire};
 
@@ -102,13 +102,15 @@ impl RecipePlan for Maps {
             .unwrap_or_else(|| Err(String::from("the map conversion produced no result")))
     }
 
-    /// Converts every map that needs converting, sharing one measurement project.
+    /// Converts every map that needs converting, sharing one engine session.
     ///
     /// A map's size passes are decided by what the engine measured, and every
     /// pass that needs a measurement would otherwise run the engine for its own
     /// map alone. Compiling every map first and running the chain over the whole
-    /// corpus makes each barrier one engine run instead of one per map, so the
-    /// number of engine runs no longer grows with the number of maps. What each
+    /// corpus makes each barrier one engine run instead of one per map, and the
+    /// final export of every rebuilt map then shares one further host session:
+    /// one import and one scene-building run for the whole corpus. The number of
+    /// engine runs therefore no longer grows with the number of maps. What each
     /// map delivers is unchanged: its passes see the same order, the same
     /// measurements and the same gates.
     fn convert_all(
@@ -149,13 +151,48 @@ impl RecipePlan for Maps {
             );
             match reports {
                 Ok(reports) => {
-                    for ((index, mut plan), report) in plans.into_iter().zip(reports) {
-                        results[index] = Some(match report {
-                            Ok(report) => {
-                                deliver(context, godot, &entries[index], &mut plan, &report)
+                    // A plan that optimized is delivered; a plan whose own pass
+                    // failed keeps its failure and is not staged at all.
+                    let mut deliverable: Vec<(usize, MapPlan, optimize::pipeline::OptimizeReport)> =
+                        Vec::with_capacity(plans.len());
+                    for ((index, plan), report) in plans.into_iter().zip(reports) {
+                        match report {
+                            Ok(report) => deliverable.push((index, plan, report)),
+                            Err(error) => results[index] = Some(Err(error.to_string())),
+                        }
+                    }
+                    // Every rebuilt map's scene is built in one host session:
+                    // one project for the corpus, one import and one engine
+                    // script run for every scene together. A scene the engine
+                    // could not build fails on its own, with its own diagnosis.
+                    let artifacts = {
+                        let mut scenes: Vec<&mut MapPlan> =
+                            deliverable.iter_mut().map(|(_, plan, _)| plan).collect();
+                        map::convert_scenes(
+                            godot,
+                            &mut scenes,
+                            context.namespace,
+                            &context.paths.staging_root(),
+                        )
+                    };
+                    match artifacts {
+                        Ok(artifacts) => {
+                            for ((index, plan, report), artifact) in
+                                deliverable.iter().zip(artifacts)
+                            {
+                                results[*index] =
+                                    Some(finish_delivery(&entries[*index], plan, report, artifact));
                             }
-                            Err(error) => Err(error.to_string()),
-                        });
+                        }
+                        // A staging area or an engine run that cannot start is
+                        // nobody's map in particular: it fails every map the
+                        // batch was about to deliver.
+                        Err(error) => {
+                            let message = error.to_string();
+                            for (index, _, _) in deliverable {
+                                results[index] = Some(Err(message.clone()));
+                            }
+                        }
                     }
                 }
                 // A staging area that cannot be created is nobody's map in
@@ -248,39 +285,31 @@ fn compile(context: &BuildContext<'_>, entry: &ResourceEntry) -> Result<MapPlan,
         .map_err(|error| error.to_string())
 }
 
-/// Builds the scene one optimized plan describes and collects what it delivers.
+/// Finishes one map's delivery once the shared export session answered it.
 ///
-/// The size passes ran before this, because they decide what the scene draws: a
-/// pruned asset has no node, a shared one is drawn by more of them, and a
-/// reduced or cropped texture is drawn at the scale and position its own view
-/// rect now describes.
-fn deliver(
-    context: &BuildContext<'_>,
-    tools: &GodotTools,
+/// The optimization journal a map's passes produced travels with it as an
+/// intermediate: the readable scene and manifest are already assembled by
+/// [`map::convert_scenes`], which is the one stage that knows what the engine
+/// wrote.
+fn finish_delivery(
     entry: &ResourceEntry,
-    plan: &mut MapPlan,
+    plan: &MapPlan,
     report: &optimize::pipeline::OptimizeReport,
+    artifacts: Result<MapArtifacts, map::MapError>,
 ) -> Result<Converted, String> {
+    let mut artifacts = artifacts.map_err(|error| error.to_string())?;
     for row in &report.passes {
         println!("        {}", row.line(&entry.resource_id));
     }
     println!("        {}", report.line(&entry.resource_id));
-    let artifacts = map::convert_scene(
-        tools,
-        plan,
-        context.namespace,
-        &context.paths.staging_root(),
-    )
-    .map_err(|error| error.to_string())?;
     let diagnostics = wire::to_value(&plan.diagnostics).map_err(|error| error.to_string())?;
-    let mut intermediates = artifacts.intermediates;
-    intermediates.push(DeliveredFile {
+    artifacts.intermediates.push(DeliveredFile {
         relative: OPTIMIZATION_JOURNAL.to_string(),
         bytes: wire::stable_json(report).map_err(|error| error.to_string())?,
     });
     Ok(Converted {
         files: artifacts.files,
-        intermediates,
+        intermediates: artifacts.intermediates,
         diagnostics,
     })
 }

@@ -1,12 +1,12 @@
 //! The engine half of a map scene export, as a Godot GDExtension.
 //!
 //! This crate is a build tool and nothing else. The host stages one throwaway
-//! Godot project per scene, copies this library into it and runs the tracked
-//! bootstrap script, which hands the job to
+//! Godot project per build, copies this library into it and runs the tracked
+//! bootstrap script, which hands the batch of every rebuilt map's scenes to
 //! [`scene::ForgeGodotSceneBuilder`]. What comes back is a compressed scene the
-//! engine saved itself plus the report that names the files it wrote; no
-//! delivered artifact links against this library and it is never loaded by a
-//! shipped project.
+//! engine saved itself for each job plus the report that names the files it
+//! wrote; no delivered artifact links against this library and it is never
+//! loaded by a shipped project.
 //!
 //! The job and the report are the types `tdsheep-forge` already defines, so the
 //! wire form has exactly one definition on both sides of the process boundary

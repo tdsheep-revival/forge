@@ -12,7 +12,9 @@
 //! a texture no trial accepted has no sidecar and imports losslessly.
 //! Readable, and never delivered: `maps/<id>/map.json` (the manifest) and
 //! `maps/<id>/map.tscn` (the same scene in text form). All maps of a build
-//! share one catalog at `maps/catalog.json`.
+//! share one catalog at `maps/catalog.json`, and they share one host session as
+//! well: the whole corpus is imported once and every scene is built in one
+//! engine run, so a map failing never costs the others their run either.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -25,8 +27,8 @@ use crate::build::staging::StagingDirectory;
 use crate::compile::map::{MapAssetFormat, MapPlan, PlanNode, PlanPart, readable_manifest};
 use crate::delivery::catalog::{CatalogRow, keeps_previous_entry};
 use crate::export::{
-    AssetFormat, AssetSpec, Color, ExportError, ExportJob, GodotTools, NodeSpec, Scalar, Transform,
-    host,
+    AssetFormat, AssetSpec, Color, ExportBatch, ExportError, ExportJob, GodotTools, NodeSpec,
+    Scalar, Transform, host,
 };
 use crate::manifest::Projection;
 use crate::wire;
@@ -96,38 +98,121 @@ pub struct MapArtifacts {
     pub intermediates: Vec<DeliveredFile>,
 }
 
-/// Materializes one plan's assets, exports its scene and assembles the package.
+/// One map's staged scene export, before the engine built it.
+struct PreparedScene {
+    /// The job the engine builds.
+    job: ExportJob,
+    /// The assets the plan delivers, with their bytes and their job specs.
+    assets: Vec<MaterializedAsset>,
+    /// The directory the map's own assets live in, as a `res://` path.
+    asset_dir: String,
+}
+
+/// Materializes every plan's assets, exports every scene and assembles the packages.
+///
+/// The whole corpus shares one host session: every rebuilt map's assets are
+/// staged into one throwaway project, the engine imports it once and builds,
+/// saves, reloads and inspects every scene in one script run. A map whose assets
+/// cannot be produced fails on its own and is left out of the batch, and a map
+/// whose scene the engine could not build fails with its own diagnosis while the
+/// rest keep their results.
+///
+/// The results are aligned with `plans`; the outer error is the one failure no
+/// plan owns, namely that the staging area could not be created.
+pub fn convert_scenes(
+    tools: &GodotTools,
+    plans: &mut [&mut MapPlan],
+    namespace: &str,
+    staging_root: &Path,
+) -> Result<Vec<Result<MapArtifacts, MapError>>, MapError> {
+    let mut results: Vec<Option<Result<MapArtifacts, MapError>>> =
+        (0..plans.len()).map(|_| None).collect();
+    let staging = StagingDirectory::create(staging_root, "godot-corpus").map_err(|error| {
+        MapError::Export(ExportError::Io {
+            path: staging_root.display().to_string(),
+            source: error,
+        })
+    })?;
+    let project = staging.path().join("project");
+    host::create_export_project(&project, namespace)?;
+    let shared_dir = namespace_path(namespace, &["maps", SHARED_DIRECTORY])?;
+    let mut prepared: Vec<(usize, PreparedScene)> = Vec::with_capacity(plans.len());
+    for (index, plan) in plans.iter_mut().enumerate() {
+        match prepare_scene(tools, &project, plan, namespace, &shared_dir) {
+            Ok(scene) => prepared.push((index, scene)),
+            Err(error) => results[index] = Some(Err(error)),
+        }
+    }
+    if !prepared.is_empty() {
+        let batch = ExportBatch {
+            contract: crate::export::CONTRACT_VERSION,
+            jobs: prepared
+                .iter()
+                .map(|(_, scene)| scene.job.clone())
+                .collect(),
+        };
+        let reports = host::export_batch(tools, &project, &batch)?;
+        for ((index, scene), report) in prepared.into_iter().zip(reports) {
+            let outcome = report
+                .map_err(MapError::Export)
+                .and_then(|report| assemble_scene(&*plans[index], &scene, &report));
+            results[index] = Some(outcome);
+        }
+    }
+    Ok(results
+        .into_iter()
+        .map(|result| {
+            result.unwrap_or_else(|| {
+                Err(MapError::Catalog(String::from("the map was not converted")))
+            })
+        })
+        .collect())
+}
+
+/// Materializes one plan's assets into the shared project and builds its job.
+///
+/// The bytes are produced here and written into the project the batch is
+/// exported in, so a plan whose artwork cannot be produced is the plan's own
+/// failure and never the batch's: it is left out of the batch and every other
+/// plan still runs.
+fn prepare_scene(
+    tools: &GodotTools,
+    project: &Path,
+    plan: &mut MapPlan,
+    namespace: &str,
+    shared_dir: &str,
+) -> Result<PreparedScene, MapError> {
+    let resource_dir = namespace_path(namespace, &["maps", &plan.resource])?;
+    let asset_dir = format!("{resource_dir}/{SYMBOLS_DIRECTORY}");
+    let assets = materialize(plan, &asset_dir, shared_dir, tools)?;
+    for asset in &assets {
+        host::materialize_asset(tools, project, &asset.spec)?;
+    }
+    let job = build_job(plan, namespace, &resource_dir, &assets, project)?;
+    Ok(PreparedScene {
+        job,
+        assets,
+        asset_dir,
+    })
+}
+
+/// Reads back what one prepared scene delivered and assembles its package.
 ///
 /// The readable manifest is completed here as well: writing the rasterised
 /// assets is the only stage that knows how large they became, and the manifest
 /// records exactly what the delivery measured.
-pub fn convert_scene(
-    tools: &GodotTools,
-    plan: &mut MapPlan,
-    namespace: &str,
-    staging_root: &Path,
+fn assemble_scene(
+    plan: &MapPlan,
+    scene: &PreparedScene,
+    report: &crate::export::ExportReport,
 ) -> Result<MapArtifacts, MapError> {
-    let resource_dir = namespace_path(namespace, &["maps", &plan.resource])?;
-    let asset_dir = format!("{resource_dir}/{SYMBOLS_DIRECTORY}");
-    let shared_dir = namespace_path(namespace, &["maps", SHARED_DIRECTORY])?;
-    let assets = materialize(plan, &asset_dir, &shared_dir, tools)?;
-
-    let staging = StagingDirectory::create(staging_root, &format!("godot-{}", plan.resource))
-        .map_err(|error| {
-            MapError::Export(ExportError::Io {
-                path: staging_root.display().to_string(),
-                source: error,
-            })
-        })?;
-    let job = build_job(plan, namespace, &resource_dir, &assets, staging.path())?;
-    let report = host::export_scene(tools, &job)?;
-
-    let mut files = Vec::with_capacity(assets.len() + 1);
+    let job = &scene.job;
+    let mut files = Vec::with_capacity(scene.assets.len() + 1);
     files.push(DeliveredFile {
         relative: format!("maps/{}/{COMPRESSED_SCENE_NAME}", plan.resource),
-        bytes: read_produced(&job, &report, &job.scene_path)?,
+        bytes: read_produced(job, report, &job.scene_path)?,
     });
-    for asset in &assets {
+    for asset in &scene.assets {
         // A shared asset's path is corpus-relative: the same file is delivered
         // once and listed by every map that draws it.
         let relative = if asset.shared {
@@ -155,7 +240,7 @@ pub fn convert_scene(
         // bytes — and checked against the setting the pass accepted before it is
         // delivered.
         if let Some(settings) = asset.spec.compression {
-            let import = crate::export::host::read_import(&job.project_dir, &asset.spec.path)?;
+            let import = host::read_import(&job.project_dir, &asset.spec.path)?;
             let declared = declared_compression(&String::from_utf8_lossy(&import));
             if declared != Some(settings.compress_mode) {
                 return Err(MapError::Import(format!(
@@ -171,7 +256,7 @@ pub fn convert_scene(
         }
     }
 
-    let manifest = readable_manifest(plan, &asset_dir);
+    let manifest = readable_manifest(plan, &scene.asset_dir);
     let readable = job.readable_scene_path.clone().ok_or_else(|| {
         MapError::Catalog("a map export always saves a readable scene".to_string())
     })?;
@@ -182,7 +267,7 @@ pub fn convert_scene(
         },
         DeliveredFile {
             relative: READABLE_SCENE_NAME.to_string(),
-            bytes: read_produced(&job, &report, &readable)?,
+            bytes: read_produced(job, report, &readable)?,
         },
     ];
     Ok(MapArtifacts {

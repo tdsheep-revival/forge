@@ -1,13 +1,14 @@
-//! The exported class that builds, saves and inspects one map scene.
+//! The exported class that builds, saves and inspects one batch of map scenes.
 //!
-//! One run is one scene. The class the bootstrap script instantiates reads the
-//! job, constructs the tree, packs it, saves the compressed scene (and the
-//! readable one when the job asks for it), then loads what it saved back and
-//! inspects it against the job before the report claims anything. Nothing the
-//! engine wrote is taken on trust: the report's file entries carry the digest of
-//! the bytes that are on disk, and the node count, names, engine types,
-//! transforms, z indices and metadata in the report are the ones the *saved*
-//! scene has.
+//! One run is one batch, and a batch carries every scene a build rebuilt: the
+//! class the bootstrap script instantiates reads the batch, then constructs,
+//! packs, saves (and, when a job asks, writes in text), loads back and inspects
+//! each scene on its own. A scene that cannot be built is recorded as that
+//! scene's failure and the batch keeps going, so one bad map never hides the
+//! rest. Nothing the engine wrote is taken on trust: the report's file entries
+//! carry the digest of the bytes that are on disk, and the node count, names,
+//! engine types, transforms, z indices and metadata in a report are the ones the
+//! *saved* scene has.
 //!
 //! The scene has to be the same bytes every time the same job is built, because
 //! the delivery's hash is what makes it reproducible. Two things would break
@@ -35,16 +36,18 @@ use godot::classes::{Node, PackedScene, ProjectSettings, ResourceSaver};
 use godot::global::Error;
 use godot::prelude::*;
 use sha2::{Digest, Sha256};
-use tdsheep_forge::export::{ExportJob, ExportReport, ExportedFile, NodeSpec, Scalar};
+use tdsheep_forge::export::{
+    ExportBatchReport, ExportJob, ExportReport, ExportedFile, NodeSpec, Scalar,
+};
 
 use crate::job::{self, JobFailure};
 use crate::nodes;
 
-/// Exit code of a run that built, saved, reloaded and inspected the scene.
+/// Exit code of a run that wrote the batch report.
 pub const SUCCESS: i32 = 0;
-/// Exit code of a run that did not produce a scene.
+/// Exit code of a run that did not write a report.
 pub const FAILURE: i32 = 1;
-/// Exit code of a job this library was not built for.
+/// Exit code of a batch this library was not built for.
 pub const CONTRACT_MISMATCH: i32 = 2;
 
 /// The prefix of a project-relative resource path.
@@ -76,35 +79,53 @@ pub struct ForgeGodotSceneBuilder {
 
 #[godot_api]
 impl ForgeGodotSceneBuilder {
-    /// Builds the scene of the job at `job_path` and writes the report to
+    /// Builds every scene of the batch at `batch_path` and writes the report to
     /// `report_path`.
     ///
-    /// Returns [`SUCCESS`] when the scene was written and inspected,
-    /// [`FAILURE`] when it was not, and [`CONTRACT_MISMATCH`] when the job
-    /// speaks a revision this library was not built for. Both paths may be
-    /// `res://` paths or paths on disk.
+    /// Returns [`SUCCESS`] when the report was written, [`FAILURE`] when it was
+    /// not, and [`CONTRACT_MISMATCH`] when the batch speaks a revision this
+    /// library was not built for. A scene the engine could not build is reported
+    /// as that scene's failure inside the report and never stops the batch. Both
+    /// paths may be `res://` paths or paths on disk.
     #[func]
-    fn build(&self, job_path: GString, report_path: GString) -> i32 {
+    fn build(&self, batch_path: GString, report_path: GString) -> i32 {
         let report_path = globalize(&report_path.to_string());
-        let job_path = globalize(&job_path.to_string());
-        match run(&job_path, &report_path) {
+        let batch_path = globalize(&batch_path.to_string());
+        match run(&batch_path, &report_path) {
             Ok(code) => code,
-            Err(failure) => failure.finish(&report_path),
+            Err(failure) => failure.finish(),
         }
     }
 }
 
-/// One export, from the job it read to the report it will write.
-fn run(job_path: &Path, report_path: &Path) -> Result<i32, JobFailure> {
-    let mut outcome = Outcome::new(job::read_job(job_path)?);
-    outcome.export();
-    let report = outcome.report();
-    for error in &report.errors {
-        godot_error!("{error}");
+/// One batch, from the batch it read to the report it wrote.
+fn run(batch_path: &Path, report_path: &Path) -> Result<i32, JobFailure> {
+    let batch = job::read_batch(batch_path)?;
+    let mut reports = Vec::with_capacity(batch.jobs.len());
+    for job in batch.jobs {
+        let mut outcome = Outcome::new(job);
+        outcome.export();
+        let report = outcome.report();
+        // A scene that could not be built is that scene's failure and never the
+        // run's: the batch keeps building the rest. The diagnosis travels in the
+        // report, and the log line repeats it for a reader without looking like
+        // an engine error, which would fail the whole run on the host side.
+        if !report.ok {
+            for error in &report.errors {
+                godot_print!("forge-godot: the scene export failed: {error}");
+            }
+        }
+        reports.push(report);
     }
-    let code = if report.ok { SUCCESS } else { FAILURE };
+    let report = ExportBatchReport {
+        contract: tdsheep_forge::export::CONTRACT_VERSION,
+        reports,
+    };
+    // A run that wrote the report succeeds even when a scene failed: a failed
+    // scene is the host's to attribute, and a nonzero exit here would fail every
+    // other scene in the batch with it.
     match job::write_report(report_path, &report) {
-        Ok(()) => Ok(code),
+        Ok(()) => Ok(SUCCESS),
         Err(detail) => {
             godot_error!("{detail}");
             Ok(FAILURE)
@@ -112,7 +133,7 @@ fn run(job_path: &Path, report_path: &Path) -> Result<i32, JobFailure> {
     }
 }
 
-/// What one export accumulates before it is written as a report.
+/// What one scene's export accumulates before it is written as its report.
 struct Outcome {
     /// The job the export runs from.
     job: ExportJob,

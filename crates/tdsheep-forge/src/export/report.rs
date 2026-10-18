@@ -27,6 +27,16 @@ pub struct ExportReport {
     pub errors: Vec<String>,
 }
 
+/// What one batched scene export produced, one report per job.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportBatchReport {
+    /// Contract revision the report was written with.
+    pub contract: u32,
+    /// One report per job, in the batch's order.
+    pub reports: Vec<ExportReport>,
+}
+
 /// One file a scene export wrote.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]

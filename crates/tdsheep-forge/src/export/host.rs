@@ -1,33 +1,34 @@
-//! One throwaway Godot project per scene export, and one for a build's
-//! measurement barriers.
+//! One throwaway Godot project for a build's measurement barriers, and one for
+//! its final export.
 //!
-//! The engine never runs in the delivery and never in the checkout: a job is
-//! exported inside its own staging project, which holds the tracked host
-//! project, the delivered runtime layer, the built extension library and the
-//! job's own assets. The project is created from scratch, so nothing a previous
-//! run imported can leak into this one, and the produced scene is read back
-//! from it before the project disappears. A build's measurement barriers share
-//! one further project for the whole build, so each barrier imports and measures
-//! every map's assets in one run.
+//! The engine never runs in the delivery and never in the checkout: a batch of
+//! jobs is exported inside one staging project, which holds the tracked host
+//! project, the delivered runtime layer, the built extension library and every
+//! job's assets. The project is created from scratch, so nothing a previous run
+//! imported can leak into this one, and the produced scenes are read back from
+//! it before the project disappears. A build's measurement barriers share one
+//! further project, so each barrier imports and measures every map's assets in
+//! one run.
 //!
-//! The engine is invoked twice per scene, and once per measurement barrier. A
-//! scene export imports every resource the scene resolves with
+//! The engine is invoked twice per export batch, and once per measurement
+//! barrier. A batch imports every resource its scenes resolve with
 //! `--editor --import --quit` (deadline fifteen minutes) and then runs the
-//! bootstrap script, which builds, saves, reloads and inspects the scene
+//! bootstrap script, which builds, saves, reloads and inspects every scene
 //! (deadline ten minutes). A measurement barrier imports the whole measurement
-//! project once and reads every map's textures back in one script run, so a
-//! build that optimizes a corpus runs the engine per barrier and not per barrier
-//! per map. Every run is supervised: a child that outlives its deadline is
-//! terminated and reaped, its streams are drained continuously so a chatty
-//! engine cannot deadlock on a full pipe, and its output is inspected for
-//! engine errors, because the engine reports script and resource failures on its
-//! streams and still exits zero.
+//! project once and reads every map's textures back in one script run. A build
+//! therefore runs the engine per batch — the whole corpus's final export, and
+//! one run per pass barrier — and never per map. Every run is supervised: a child
+//! that outlives its deadline is terminated and reaped, its streams are drained
+//! continuously so a chatty engine cannot deadlock on a full pipe, and its
+//! output is inspected for engine errors, because the engine reports script and
+//! resource failures on its streams and still exits zero.
 //!
 //! What the report claims is verified here. Every file it names must exist
 //! inside the project with the digest it recorded, the report must carry the
 //! contract revision this build speaks, and the run must have produced exactly
-//! the nodes the job asked for. A report that does not hold up fails the
-//! export: the delivery publishes nothing this host did not read back.
+//! the nodes the job asked for. A report that does not hold up fails that job and
+//! no other: the delivery publishes nothing this host did not read back, and one
+//! scene the engine could not build never hides the rest of the batch.
 //!
 //! # Import settings
 //!
@@ -46,9 +47,9 @@ use std::time::Duration;
 use std::{env, fs, io};
 
 use super::{
-    AssetFormat, AssetSpec, CONTRACT_VERSION, EngineRun, ExportError, ExportJob, ExportReport,
-    ExportedFile, GodotTools, engine_errors, extension_library_name, private_name, read_staged,
-    run_supervised, write_staged,
+    AssetFormat, AssetSpec, CONTRACT_VERSION, EngineRun, ExportBatch, ExportBatchReport,
+    ExportError, ExportJob, ExportReport, ExportedFile, GodotTools, engine_errors,
+    extension_library_name, private_name, read_staged, run_supervised, write_staged,
 };
 use crate::build::fingerprint;
 use crate::delivery::runtime::RUNTIME_FILES;
@@ -65,11 +66,11 @@ pub const BUILD_DEADLINE_SECONDS: u64 = 600;
 pub const MEASURE_DEADLINE_SECONDS: u64 = 600;
 /// Deadline of one rasteriser run, in seconds.
 pub const RASTER_DEADLINE_SECONDS: u64 = 300;
-/// Name of the job inside the export project.
+/// Name of the export batch inside the export project.
 pub const JOB_NAME: &str = "forge-job.json";
-/// Name of the report inside the export project.
+/// Name of the export batch report inside the export project.
 pub const REPORT_NAME: &str = "forge-report.json";
-/// Script the engine runs to build the scene.
+/// Script the engine runs to build the scenes.
 pub const BOOTSTRAP_SCRIPT: &str = "res://bootstrap.gd";
 /// Name of the measurement batch inside a measurement project.
 pub const MEASURE_JOB_NAME: &str = "forge-measure.json";
@@ -99,6 +100,9 @@ const HOST_BOOTSTRAP: &[u8] = include_bytes!("../../../forge-godot/host/bootstra
 const HOST_MEASURE: &[u8] = include_bytes!("../../../forge-godot/host/measure.gd");
 
 /// Builds, saves, reloads and inspects one scene inside its own project.
+///
+/// This is the batch of one job, which is what a caller that exports a single
+/// scene — and the integration tests — drive.
 pub fn export_scene(tools: &GodotTools, job: &ExportJob) -> Result<ExportReport, ExportError> {
     export_scene_with_deadlines(
         tools,
@@ -113,6 +117,8 @@ pub fn export_scene(tools: &GodotTools, job: &ExportJob) -> Result<ExportReport,
 /// [`export_scene`] is this function with the deadlines a delivery uses; the
 /// separation lets a caller that supervises its own time budget, and the
 /// integration tests that cannot wait fifteen minutes, exercise the same path.
+/// The scene's own project is created here and its assets staged into it, which
+/// is exactly what [`export_batch`] expects a caller to have done.
 pub fn export_scene_with_deadlines(
     tools: &GodotTools,
     job: &ExportJob,
@@ -120,30 +126,111 @@ pub fn export_scene_with_deadlines(
     build_deadline: Duration,
 ) -> Result<ExportReport, ExportError> {
     let project = job.project_dir.as_path();
-    recreate(project)?;
-    write_host_project(project)?;
-    write_runtime_layer(project, &job.namespace)?;
+    create_export_project(project, &job.namespace)?;
     for asset in &job.assets {
         materialize_asset(tools, project, asset)?;
-        if let Some(settings) = asset.compression {
-            seed_import(project, &asset.path, settings)?;
+    }
+    let batch = ExportBatch {
+        contract: CONTRACT_VERSION,
+        jobs: vec![job.clone()],
+    };
+    let mut results =
+        export_batch_with_deadlines(tools, project, &batch, import_deadline, build_deadline)?;
+    results
+        .pop()
+        .ok_or_else(|| ExportError::Report(String::from("the scene export answered no job")))?
+}
+
+/// Creates the throwaway project one build's scenes are exported in.
+///
+/// The project holds the tracked host project and the delivered runtime layer:
+/// the caller stages every batch's assets into it with [`materialize_asset`] and
+/// then hands the batch to [`export_batch`]. It is created from scratch, because
+/// a project that survived an earlier run would be read as if this run had
+/// imported it.
+pub fn create_export_project(project: &Path, namespace: &str) -> Result<(), ExportError> {
+    recreate(project)?;
+    write_host_project(project)?;
+    write_runtime_layer(project, namespace)
+}
+
+/// Builds, saves, reloads and inspects every scene of one batch in one project.
+pub fn export_batch(
+    tools: &GodotTools,
+    project: &Path,
+    batch: &ExportBatch,
+) -> Result<Vec<Result<ExportReport, ExportError>>, ExportError> {
+    export_batch_with_deadlines(
+        tools,
+        project,
+        batch,
+        Duration::from_secs(IMPORT_DEADLINE_SECONDS),
+        Duration::from_secs(BUILD_DEADLINE_SECONDS),
+    )
+}
+
+/// Builds every scene of one batch with explicit deadlines for the engine passes.
+///
+/// The batch's assets are staged into `project` by [`materialize_asset`] before
+/// this runs, and the compression seeds are written here before the import pass.
+/// The engine imports the project once and then builds, saves, reloads and
+/// inspects every scene in one script run, so the final export costs two engine
+/// invocations for the whole corpus instead of two per map.
+///
+/// The result holds one entry per job, in the batch's order. A job the engine
+/// answered with a failed report is an error of that job alone — the others keep
+/// their reports — because the batch's script run never stops at a scene it
+/// could not build. A missing or unusable batch report is the batch's own
+/// failure and fails every job in it.
+pub fn export_batch_with_deadlines(
+    tools: &GodotTools,
+    project: &Path,
+    batch: &ExportBatch,
+    import_deadline: Duration,
+    build_deadline: Duration,
+) -> Result<Vec<Result<ExportReport, ExportError>>, ExportError> {
+    if batch.jobs.is_empty() {
+        return Ok(Vec::new());
+    }
+    // The batch shares one project and one runtime layer, so a job that names a
+    // different namespace cannot be built where the others are.
+    let namespace = &batch.jobs[0].namespace;
+    for job in &batch.jobs {
+        if job.namespace != *namespace {
+            return Err(ExportError::Report(format!(
+                "the export batch mixes the namespaces '{namespace}' and '{}'",
+                job.namespace
+            )));
+        }
+        if job.project_dir.as_path() != project {
+            return Err(ExportError::Report(format!(
+                "the export batch stages '{}' but the project is '{}'",
+                job.project_dir.display(),
+                project.display()
+            )));
         }
     }
-    write_job(project, job)?;
+    for job in &batch.jobs {
+        for asset in &job.assets {
+            if let Some(settings) = asset.compression {
+                seed_import(project, &asset.path, settings)?;
+            }
+        }
+    }
+    write_batch(project, batch)?;
     // The extension is installed only for the second pass. Engine 4.7.2 crashes
     // in its editor's first import of a project that loads a GDExtension (a
     // segmentation fault in the shader translation path, reproduced with this
     // binding and with a minimal probe extension alike), and the import pass
-    // needs no extension: it only imports the resources the scene resolves. The
+    // needs no extension: it only imports the resources the scenes resolve. The
     // scene builder itself is the second pass, which runs without an editor and
     // loads the extension normally.
     run_import(tools, project, import_deadline)?;
     install_extension(project, &tools.library)?;
     register_extension(project)?;
     run_build(tools, project, build_deadline)?;
-    let report = read_report(project)?;
-    verify_report(project, job, &report)?;
-    Ok(report)
+    let report = read_batch_report(project)?;
+    verify_batch(project, batch, &report)
 }
 
 /// Removes a previous project, then creates an empty one.
@@ -643,10 +730,10 @@ fn rasterise_in(
     Ok(())
 }
 
-/// Writes the job into the export project as stable JSON.
-fn write_job(project: &Path, job: &ExportJob) -> Result<(), ExportError> {
+/// Writes the export batch into the project as stable JSON.
+fn write_batch(project: &Path, batch: &ExportBatch) -> Result<(), ExportError> {
     let path = project.join(JOB_NAME);
-    let bytes = wire::stable_json(job).map_err(|error| ExportError::Io {
+    let bytes = wire::stable_json(batch).map_err(|error| ExportError::Io {
         path: path.display().to_string(),
         source: io::Error::other(error),
     })?;
@@ -671,7 +758,7 @@ fn run_import(
     ensure_success(&command_line(&tools.godot, &import_arguments), &import)
 }
 
-/// Builds, saves, reloads and inspects the scene.
+/// Builds, saves, reloads and inspects every scene of the batch.
 fn run_build(
     tools: &GodotTools,
     project: &Path,
@@ -691,11 +778,11 @@ fn run_build(
     ensure_success(&command_line(&tools.godot, &build_arguments), &build)
 }
 
-/// Reads the report the engine wrote.
+/// Reads the batch report the engine wrote.
 ///
 /// A missing or unparsable report is almost always an extension that was never
 /// loaded, so the detail names the build recipe.
-fn read_report(project: &Path) -> Result<ExportReport, ExportError> {
+fn read_batch_report(project: &Path) -> Result<ExportBatchReport, ExportError> {
     let path = project.join(REPORT_NAME);
     let hint = "the extension library may be missing or outdated; build it with `just build-godot`";
     let bytes = read_staged(&path).map_err(|error| ExportError::ReportRead {
@@ -708,7 +795,42 @@ fn read_report(project: &Path) -> Result<ExportReport, ExportError> {
     })
 }
 
-/// Verifies the report against the job and the files it claims to have written.
+/// Verifies a batch report against the batch it answers, one result per job.
+///
+/// The jobs of one batch share one engine run, so the report is checked as a
+/// whole first: it has to speak this contract and answer every job, in the
+/// batch's order. A report that answers the wrong number of jobs cannot be
+/// attributed to a map, so it is the batch's own failure; each job's report is
+/// then verified on its own, and a job the engine reported as failed fails with
+/// its own diagnosis while the others keep theirs.
+fn verify_batch(
+    project: &Path,
+    batch: &ExportBatch,
+    report: &ExportBatchReport,
+) -> Result<Vec<Result<ExportReport, ExportError>>, ExportError> {
+    if report.contract != CONTRACT_VERSION {
+        return Err(ExportError::Report(format!(
+            "the export report speaks contract {} but this build speaks {CONTRACT_VERSION}; \
+             build the extension with `just build-godot`",
+            report.contract
+        )));
+    }
+    if report.reports.len() != batch.jobs.len() {
+        return Err(ExportError::Report(format!(
+            "the export report answered {} jobs but the batch holds {}",
+            report.reports.len(),
+            batch.jobs.len()
+        )));
+    }
+    Ok(batch
+        .jobs
+        .iter()
+        .zip(&report.reports)
+        .map(|(job, report)| verify_report(project, job, report).map(|()| report.clone()))
+        .collect())
+}
+
+/// Verifies one job's report against the job and the files it claims to have written.
 fn verify_report(
     project: &Path,
     job: &ExportJob,
