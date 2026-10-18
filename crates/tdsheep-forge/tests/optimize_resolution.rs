@@ -1,16 +1,17 @@
 //! The density pass: which factor the recorded rule chooses, what a candidate
 //! declares, and what the plan compensates for.
 //!
-//! The rule's cases are markup the pass reads directly, so each test states the
-//! classification it expects — broad, stroked, gradient, complex — and the factor
-//! that follows from it. The compensation is asserted against the delivery's own
-//! sprite rule, so a reduced texture that drew the artwork somewhere else would
-//! fail here rather than in a rendered scene. The engine-backed case at the end
-//! runs the whole chain and skips itself unless `TDSHEEP_FORGE_GODOT_LIB` names a
-//! built library.
+//! The rule's cases are the artwork's retained geometry, which the pass reads
+//! directly, so each test states the classification it expects — broad, stroked,
+//! gradient, complex — and the factor that follows from it. The compensation is
+//! asserted against the delivery's own sprite rule, so a reduced texture that
+//! drew the artwork somewhere else would fail here rather than in a rendered
+//! scene. The engine-backed case at the end runs the whole chain and skips itself
+//! unless `TDSHEEP_FORGE_GODOT_LIB` names a built library.
 
+use framewright::core::color::Color;
 use framewright::core::geometry::Rect;
-use tdsheep_forge::compile::map::MapAsset;
+use tdsheep_forge::compile::map::{AssetGeometry, MapAsset};
 use tdsheep_forge::delivery::ROOT_NAMESPACE;
 use tdsheep_forge::delivery::map::{SYMBOLS_DIRECTORY, asset_spec, sprite_transform};
 use tdsheep_forge::optimize::measure::{Gates, ImageError};
@@ -28,35 +29,42 @@ fn document(body: &str) -> String {
     )
 }
 
-/// Returns a document of one plain filled path, which the rule calls broad.
-fn broad() -> String {
-    document("<path d=\"M0 0 L100 0 L100 50 L0 50 Z\" fill=\"#ffffff\" fill-rule=\"nonzero\" />")
+/// Returns artwork of one plain filled path, which the rule calls broad.
+fn broad() -> AssetGeometry {
+    support::geometry(vec![support::filled(
+        &[[0.0, 0.0], [100.0, 0.0], [100.0, 50.0], [0.0, 50.0]],
+        Color::new(255, 255, 255, 255),
+    )])
 }
 
-/// Returns a document with a stroked path, which the rule keeps dense.
-fn stroked() -> String {
-    document(
-        "<path d=\"M0 0 L100 0 L100 50 L0 50 Z\" fill=\"none\" stroke=\"#000000\" \
-         stroke-width=\"2\" />",
-    )
+/// Returns artwork with a stroked path, which the rule keeps dense.
+fn stroked() -> AssetGeometry {
+    support::geometry(vec![support::stroked(
+        &[[0.0, 0.0], [100.0, 0.0], [100.0, 50.0], [0.0, 50.0]],
+        Color::new(0, 0, 0, 255),
+    )])
 }
 
-/// Returns a document with a gradient fill, which the rule keeps dense.
-fn gradient() -> String {
-    document(
-        "<defs><linearGradient id=\"g0\"><stop offset=\"0\" stop-color=\"#ffffff\" \
-         /></linearGradient></defs><path d=\"M0 0 L100 0 L100 50 L0 50 Z\" fill=\"url(#g0)\" />",
-    )
+/// Returns artwork with a gradient fill, which the rule keeps dense.
+fn gradient() -> AssetGeometry {
+    support::geometry(vec![support::gradient(&[
+        [0.0, 0.0],
+        [100.0, 0.0],
+        [100.0, 50.0],
+        [0.0, 50.0],
+    ])])
 }
 
-/// Returns a document whose outlines carry more commands than the rule allows.
-fn complex() -> String {
-    let mut body = String::from("<path d=\"M0 0");
-    for step in 0..120 {
-        body.push_str(&format!(" L{step} {step}"));
+/// Returns artwork whose outlines carry more commands than the rule allows.
+fn complex() -> AssetGeometry {
+    let mut points = vec![[0.0, 0.0]];
+    for step in 1..=120 {
+        points.push([f64::from(step), f64::from(step)]);
     }
-    body.push_str(" Z\" fill=\"#ffffff\" />");
-    document(&body)
+    support::geometry(vec![support::filled(
+        &points,
+        Color::new(255, 255, 255, 255),
+    )])
 }
 
 #[test]
@@ -106,25 +114,22 @@ fn only_the_recorded_factors_are_ever_chosen() {
 }
 
 #[test]
-fn a_document_that_is_not_the_generated_form_is_never_classified() {
+fn artwork_without_paths_is_never_classified() {
+    // Artwork that draws nothing has no paths to classify, and it draws nothing
+    // at any scale.
     assert_eq!(
-        density_factor("<svg width=\"1\" height=\"1\"/>", 0.5, 3.0),
-        None
-    );
-    assert_eq!(
-        density_factor(
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\" \
-             viewBox=\"0 0 1 1\"><defs /></svg>",
-            0.5,
-            3.0
-        ),
+        density_factor(&support::geometry(Vec::new()), 0.5, 3.0),
         None
     );
 }
 
 #[test]
 fn a_candidate_declares_a_smaller_pixel_size_for_the_same_view_box() {
-    let markup = broad();
+    // Rewriting a header is a markup step, so this fixture is the document the
+    // writer emits for a plain filled rectangle.
+    let markup = document(
+        "<path d=\"M0 0 L100 0 L100 50 L0 50 Z\" fill=\"#ffffff\" fill-rule=\"nonzero\" />",
+    );
     let before = svg_header(&markup).expect("the document is generated");
     let after = reduced_markup(&markup, 0.75).expect("the document is reduced");
     let reduced = svg_header(&after).expect("the reduced document is generated");
@@ -179,6 +184,9 @@ fn a_fractional_factor_still_lands_the_artwork() {
              viewBox=\"0.5 0.25 50.5 25.5\"><path d=\"M0 0 L100 0 L100 50 L0 50 Z\" \
              fill=\"#ffffff\" /></svg>\n",
         ),
+        // This fixture is about rewriting a header, not about what the document
+        // draws, so it carries no retained geometry.
+        geometry: None,
         bounds: Rect::new(0.5, 0.25, 51.0, 25.75),
         raster: None,
         raster_scale: 2.0,

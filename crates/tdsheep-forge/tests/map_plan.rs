@@ -14,7 +14,7 @@ use framewright::source::Document;
 use serde_json::{Value, json};
 use tdsheep_forge::compile::map::{
     BAKED_RASTER_SCALE, MapAsset, MapAssetFormat, MapError, MapPlan, PlanDefinition, PlanNode,
-    Z_BACKGROUND, Z_FOREGROUND, Z_MIDGROUND, Z_WORLD, compile_map, readable_manifest,
+    Z_BACKGROUND, Z_FOREGROUND, Z_MIDGROUND, Z_WORLD, compile_map, digest, readable_manifest,
 };
 
 /// The `PlaceObject2` tag code.
@@ -224,6 +224,50 @@ fn layers_z_values_and_world_anchors() {
         plan.sprite_count(),
         plan.diagnostics.scene_sprite_count as usize
     );
+}
+
+#[test]
+fn a_shape_asset_retains_its_typed_geometry() {
+    let mut tags = TagList::new();
+    tags.shape(
+        1,
+        &Drawing::solid_rect(Rgba::rgb(200, 30, 30), 0.0, 0.0, 10.0, 10.0),
+    );
+    let mut inner = TagList::new();
+    inner.place(1, 1);
+    named(&mut inner, 1, "bg");
+    inner.show_frame();
+    tags.sprite(50, 1, &inner);
+    tags.export(50, "m1");
+    let plan = plan(&movie(&tags), "m1");
+
+    let asset = plan
+        .assets
+        .iter()
+        .find(|asset| asset.format == MapAssetFormat::Svg)
+        .expect("the fixture draws one markup asset");
+    let retained = asset
+        .geometry
+        .as_ref()
+        .expect("a shape's own document retains its geometry");
+
+    // Retention is free: the geometry is the paths the markup was written from,
+    // so there is one element per path, the markup's own `<path>` count is the
+    // typed path count, and the two still rebuild the markup byte for byte. The
+    // key stays the digest of that markup, which is what keeps asset identities
+    // and delivered bytes unchanged.
+    assert_eq!(retained.view, asset.bounds);
+    assert_eq!(retained.paths.len(), 1);
+    assert_eq!(asset.svg.matches("<path ").count(), retained.paths.len());
+    assert_eq!(retained.elements.len(), retained.paths.len());
+    assert!(retained.elements[0].contains("fill=\"#c81e1e\""));
+    let header_end = asset.svg.find('>').expect("a generated header") + 1;
+    let body = &asset.svg[header_end..asset.svg.len() - "</svg>\n".len()];
+    assert_eq!(
+        format!("{}{}", retained.defs, retained.elements.concat()),
+        body
+    );
+    assert_eq!(asset.key, digest(&asset.svg));
 }
 
 #[test]

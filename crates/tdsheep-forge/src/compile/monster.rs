@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use framewright::core::geometry::{FrameRate, Matrix};
 use framewright::core::ids::CharacterId;
 use framewright::source::{Compression, Definition, Document};
-use framewright::timeline::{self, Animation, Export, Symbol};
+use framewright::timeline::{self, Animation, Bake, Export, Symbol};
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -153,6 +153,14 @@ fn build(
         bounds_without_root_scale,
     } = animation;
 
+    // A character symbol is the source's own artwork; every other symbol is a
+    // bake the delivered schema cannot place. The report splits the library on
+    // the structured kind rather than a key convention.
+    let referenced_static_characters = library
+        .iter()
+        .filter(|symbol| symbol.kind == Bake::Character)
+        .count();
+    let localized_baked_groups = library.len() - referenced_static_characters;
     let (assets, symbols, plan_of_library) = library_assets(library);
     let mut assets = assets;
     let pages = pack::pack_assets(&mut assets)?;
@@ -231,14 +239,8 @@ fn build(
             animations: animation_reports(&animations),
         },
         symbols: SymbolReport {
-            referenced_static_characters: symbols
-                .iter()
-                .filter(|symbol| symbol.key.starts_with("character:"))
-                .count(),
-            localized_baked_groups: symbols
-                .iter()
-                .filter(|symbol| !symbol.key.starts_with("character:"))
-                .count(),
+            referenced_static_characters,
+            localized_baked_groups,
             deduplicated_static_symbols: assets.len(),
             atlas_pages: pages.len(),
             atlas_raster_scale: RASTER_SCALE,

@@ -258,6 +258,7 @@ fn candidate(
                     // A tile was never drawn from markup: it is a region of a
                     // texture another pass published.
                     svg: String::new(),
+                    geometry: None,
                     raster: Some(png),
                     bounds: plan_rect(asset, *cell),
                     raster_scale: asset.raster_scale,

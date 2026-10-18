@@ -1,14 +1,14 @@
 //! The coverage pass: which artwork it reduces, what it delivers instead, and
 //! what the recorded rule refuses.
 //!
-//! The rule reads two things — the document's own fills and the pixels the
-//! engine imported for it — so it is asserted on both: a document of one solid
-//! fill is offered, a document that paints with a gradient or a stroke is not,
-//! and the delivered plane is the coverage of every texel with the color beside
-//! it. The engine-backed cases at the end run the whole chain over a synthetic
-//! map and skip themselves unless `TDSHEEP_FORGE_GODOT_LIB` names a built
-//! library.
+//! The rule reads two things — the artwork's own paths and the pixels the engine
+//! imported for it — so it is asserted on both: artwork of one solid fill is
+//! offered, artwork that paints with a gradient or a stroke is not, and the
+//! delivered plane is the coverage of every texel with the color beside it. The
+//! engine-backed cases at the end run the whole chain over a synthetic map and
+//! skip themselves unless `TDSHEEP_FORGE_GODOT_LIB` names a built library.
 
+use framewright::core::color::Color;
 use tdsheep_forge::delivery::ROOT_NAMESPACE;
 use tdsheep_forge::delivery::map::{SYMBOLS_DIRECTORY, asset_spec};
 use tdsheep_forge::optimize::OptimizeOptions;
@@ -18,29 +18,10 @@ use tdsheep_forge::optimize::pipeline::{self, Change};
 
 mod support;
 
-/// Returns one generated document with the recorded header and `body`.
-fn document(view: [f32; 4], body: &str) -> String {
-    format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" \
-         viewBox=\"{} {} {} {}\">{body}</svg>\n",
-        view[2] * 2.0,
-        view[3] * 2.0,
-        view[0],
-        view[1],
-        view[2],
-        view[3],
-    )
-}
-
-/// Returns the recorded fill of one path element.
-fn path(data: &str, fill: &str) -> String {
-    format!("<path d=\"{data}\" fill=\"{fill}\" fill-rule=\"nonzero\" />")
-}
-
 #[test]
 fn only_a_document_of_one_solid_fill_is_offered() {
-    let square = path("M0 0 L160 0 L160 160 L0 160 Z", "#b43c3c");
-    let one = document([0.0, 0.0, 160.0, 160.0], &square);
+    let outline = &[[0.0, 0.0], [160.0, 0.0], [160.0, 160.0], [0.0, 160.0]];
+    let one = support::geometry(vec![support::filled(outline, Color::new(180, 60, 60, 255))]);
     assert_eq!(
         solid_fill(&one),
         Some([180.0 / 255.0, 60.0 / 255.0, 60.0 / 255.0, 1.0])
@@ -48,50 +29,39 @@ fn only_a_document_of_one_solid_fill_is_offered() {
 
     // The same color twice is still one color, and a path's own opacity is part
     // of the coverage rather than part of the color the plane is drawn in.
-    let two = document([0.0, 0.0, 160.0, 160.0], &format!("{square}{square}"));
+    let two = support::geometry(vec![
+        support::filled(outline, Color::new(180, 60, 60, 255)),
+        support::filled(outline, Color::new(180, 60, 60, 255)),
+    ]);
     assert_eq!(solid_fill(&two), solid_fill(&one));
-    let faded = document(
-        [0.0, 0.0, 160.0, 160.0],
-        &format!(
-            "{}{}",
-            square,
-            path("M20 20 L30 20 L30 30 L20 30 Z", "#b43c3c").replace(
-                "fill-rule=\"nonzero\"",
-                "fill-rule=\"nonzero\" fill-opacity=\"0.5\""
-            ),
+    let faded = support::geometry(vec![
+        support::filled(outline, Color::new(180, 60, 60, 255)),
+        support::filled(
+            &[[20.0, 20.0], [30.0, 20.0], [30.0, 30.0], [20.0, 30.0]],
+            Color::new(180, 60, 60, 128),
         ),
-    );
+    ]);
     assert_eq!(solid_fill(&faded), solid_fill(&one));
 
-    // A second color, a gradient, a stroke or a document this analysis cannot
-    // read is not one color, and none of them is ever reduced.
+    // A second color, a gradient, a stroke or artwork that draws nothing is not
+    // one color, and none of them is ever reduced.
     let cases = [
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            &format!("{square}{}", path("M0 0 L10 0 L10 10 Z", "#000000")),
-        ),
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            &format!(
-                "<defs><linearGradient id=\"g0\"><stop offset=\"0\" \
-                 stop-color=\"#ffffff\" /></linearGradient></defs>{}",
-                path("M0 0 L160 0 L160 160 L0 160 Z", "url(#g0)")
+        support::geometry(vec![
+            support::filled(outline, Color::new(180, 60, 60, 255)),
+            support::filled(
+                &[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]],
+                Color::new(0, 0, 0, 255),
             ),
-        ),
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<path d=\"M0 0 L160 160\" fill=\"none\" stroke=\"#b43c3c\" stroke-width=\"4\" />",
-        ),
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<g opacity=\"0.5\"><path d=\"M0 0 L160 0 L160 160 L0 160 Z\" \
-             fill=\"#b43c3c\" /></g>",
-        ),
-        String::from("<svg width=\"1\" height=\"1\"><path d=\"M0 0 Z\" /></svg>"),
-        document([0.0, 0.0, 160.0, 160.0], ""),
+        ]),
+        support::geometry(vec![support::gradient(outline)]),
+        support::geometry(vec![support::stroked(
+            &[[0.0, 0.0], [160.0, 160.0]],
+            Color::new(180, 60, 60, 255),
+        )]),
+        support::geometry(Vec::new()),
     ];
-    for markup in cases {
-        assert_eq!(solid_fill(&markup), None, "the rule accepted {markup}");
+    for retained in &cases {
+        assert_eq!(solid_fill(retained), None, "the rule accepted {retained:?}");
     }
 }
 

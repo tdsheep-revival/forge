@@ -10,9 +10,18 @@ use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
+use framewright::core::color::Color;
+use framewright::core::geometry::{Matrix, Point, Rect};
+use framewright::core::ids::CharacterId;
 use framewright::fixtures::{Drawing, FillSpec, Movie, Rgba, TagList, Transform};
+use framewright::render::SvgOptions;
+use framewright::shape::{
+    Cap, Command, DrawPath, FillStyle, Gradient, GradientStop, Interpolation, Join, ScaleMode,
+    Shape, Spread, StrokeStyle, Winding,
+};
 use serde_json::{Value, json};
 use tdsheep_forge::build::{self, BuildError, BuildKind, BuildOptions, BuildPaths, Recipe};
+use tdsheep_forge::compile::map::AssetGeometry;
 
 /// Creates a private test directory under the system temporary directory.
 pub fn test_directory(name: &str) -> PathBuf {
@@ -581,4 +590,85 @@ pub fn map_source(export: &str, drawing: &Drawing, placement: Transform) -> Vec<
     tags.sprite(50, 1, &inner);
     tags.export(50, export);
     Movie::new().tags(&tags).build_fws()
+}
+
+/// Returns the commands of one closed contour through `points`.
+///
+/// A contour is closed the way a source closes one: the last command returns to
+/// the first point.
+pub fn contour(points: &[[f64; 2]]) -> Vec<Command> {
+    let point = |[x, y]: [f64; 2]| Point::new(x as f32, y as f32);
+    let mut commands = vec![Command::MoveTo(point(points[0]))];
+    for [x, y] in &points[1..] {
+        commands.push(Command::LineTo(point([*x, *y])));
+    }
+    commands.push(Command::LineTo(point(points[0])));
+    commands
+}
+
+/// Returns one solid filled path through `points`.
+pub fn filled(points: &[[f64; 2]], color: Color) -> DrawPath {
+    DrawPath::Fill {
+        style: FillStyle::Solid(color),
+        commands: contour(points),
+        winding: Winding::NonZero,
+    }
+}
+
+/// Returns one gradient filled path, which is never a solid color.
+pub fn gradient(points: &[[f64; 2]]) -> DrawPath {
+    DrawPath::Fill {
+        style: FillStyle::Linear(Gradient {
+            matrix: Matrix::IDENTITY,
+            spread: Spread::Pad,
+            interpolation: Interpolation::Rgb,
+            stops: vec![GradientStop {
+                ratio: 0,
+                color: Color::new(255, 255, 255, 255),
+            }],
+        }),
+        commands: contour(points),
+        winding: Winding::NonZero,
+    }
+}
+
+/// Returns one stroked path through `points`.
+pub fn stroked(points: &[[f64; 2]], color: Color) -> DrawPath {
+    DrawPath::Stroke {
+        style: StrokeStyle {
+            color,
+            width: 4.0,
+            start_cap: Cap::Round,
+            end_cap: Cap::Round,
+            join: Join::Round,
+            miter_limit: 4.0,
+            scale_mode: ScaleMode::Both,
+            hinting: false,
+        },
+        commands: contour(points),
+        closed: false,
+    }
+}
+
+/// Returns one shape's retained geometry over the recorded 160-unit view.
+///
+/// This is what the compiler retains: the shape's own drawing paths, the markup
+/// they rendered as, and the view box the document declares. An analysis reads
+/// it instead of parsing a document back.
+pub fn geometry(paths: Vec<DrawPath>) -> AssetGeometry {
+    let view = Rect::new(0.0, 0.0, 160.0, 160.0);
+    let shape = Shape {
+        id: CharacterId::new(1),
+        paths,
+        bounds: view,
+    };
+    let rendered = shape
+        .to_svg(SvgOptions::default())
+        .expect("the shape renders");
+    AssetGeometry {
+        view,
+        defs: rendered.defs,
+        elements: rendered.elements,
+        paths: shape.paths,
+    }
 }

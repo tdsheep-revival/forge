@@ -17,13 +17,13 @@
 //! rendering it was measured from.
 //!
 //! The artwork itself has to be one color in the two senses that matter. Its own
-//! markup has to draw with a single solid fill — [`solid_fill`] reads the
-//! document and refuses a gradient, a named color, a reference to a definition, a
-//! stroke or a second fill — and the engine's import of it has to *be* that color
-//! wherever it is visible, within [`COVERAGE_COLOR_TOLERANCE`] of an eight-bit
-//! unit. The second check is what makes this pass a measurement rather than a
-//! reading of the markup: a document of one fill can still be rendered with a
-//! shadow, an opacity that reveals what is behind it, or a mask.
+//! paths have to draw with a single solid fill — [`solid_fill`] reads the
+//! asset's retained geometry and refuses a gradient, a stroke or a second
+//! color — and the engine's import of it has to *be* that color wherever it is
+//! visible, within [`COVERAGE_COLOR_TOLERANCE`] of an eight-bit unit. The second
+//! check is what makes this pass a measurement rather than a reading of the
+//! geometry: a document of one fill can still be rendered with a shadow, an
+//! opacity that reveals what is behind it, or a mask.
 //!
 //! # What the plane is
 //!
@@ -138,8 +138,8 @@ pub(super) fn reduce<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeErro
 /// The two layers every reducing pass works in; no authored timeline and no
 /// color filter, because the plane records the one rendering it was measured
 /// from and a timeline shows another; and markup rather than stored pixels,
-/// because the rule reads the document the artwork was drawn from — a texture
-/// that is already pixels has no markup that says what color it is drawn in.
+/// because the rule reads the paths the artwork was drawn from — a texture that
+/// is already pixels carries no geometry that says what color it is drawn in.
 fn eligible(asset: &MapAsset, facts: &AssetFacts) -> bool {
     asset.format == MapAssetFormat::Svg
         && !facts.layers.is_empty()
@@ -151,7 +151,7 @@ fn eligible(asset: &MapAsset, facts: &AssetFacts) -> bool {
         && !facts.filtered
 }
 
-/// Renders a plan asset as the one color its markup declares, or returns nothing
+/// Renders a plan asset as the one color its paths declare, or returns nothing
 /// when the asset is not one the rule offers.
 fn candidate(
     state: &State<'_>,
@@ -159,7 +159,12 @@ fn candidate(
     path: &str,
 ) -> Result<Option<Candidate>, OptimizeError> {
     let asset = &state.plan.assets[index];
-    let Some(color) = solid_fill(&asset.svg) else {
+    // Only a document the compiler built from one shape's own paths has typed
+    // fills to read; a bake, a tile, a coverage plane and stored pixels do not.
+    let Some(geometry) = &asset.geometry else {
+        return Ok(None);
+    };
+    let Some(color) = solid_fill(geometry) else {
         return Ok(None);
     };
     let Some(measured) = state.measurement_of(path) else {
@@ -178,6 +183,10 @@ fn candidate(
     candidate.format = MapAssetFormat::Png;
     candidate.raster = Some(bytes);
     candidate.coverage_color = Some(color);
+    // The delivered pixels are the coverage of the artwork, not the artwork, so
+    // the plane carries no geometry: what a later pass would read is not what
+    // this asset draws.
+    candidate.geometry = None;
     Ok(Some(Candidate {
         index,
         path_before: path.to_string(),

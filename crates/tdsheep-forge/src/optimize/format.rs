@@ -51,7 +51,7 @@ pub(super) fn encode<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeErro
     let mut refusals: Vec<(String, String, u64, u64)> = Vec::new();
     for index in 0..state.plan.assets.len() {
         match offer(state, index)? {
-            Offer::Candidate(candidate) => candidates.push(candidate),
+            Offer::Candidate(candidate) => candidates.push(*candidate),
             Offer::Skip => {}
             Offer::Refused {
                 reason,
@@ -157,9 +157,12 @@ struct Candidate {
 }
 
 /// What the pass decided about one asset.
+///
+/// The candidate is boxed because it carries a whole plan asset, which is far
+/// larger than the other variants; one indirection keeps an offer small.
 enum Offer {
     /// The asset is a candidate.
-    Candidate(Candidate),
+    Candidate(Box<Candidate>),
     /// The asset is not a PNG, and is left alone.
     Skip,
     /// The asset is a PNG whose WebP was not smaller.
@@ -204,14 +207,14 @@ fn offer(state: &State<'_>, index: usize) -> Result<Offer, OptimizeError> {
     staged.key = digest_bytes(&webp);
     staged.format = MapAssetFormat::Webp;
     staged.raster = Some(webp.clone());
-    Ok(Offer::Candidate(Candidate {
+    Ok(Offer::Candidate(Box::new(Candidate {
         index,
         path: format!("{}/candidate-{}.webp", state.asset_dir, asset.key),
         asset: staged,
         size: pixels.dimensions(),
         bytes: webp.len() as u64,
         previous_bytes,
-    }))
+    })))
 }
 
 /// Applies one accepted candidate to the plan.

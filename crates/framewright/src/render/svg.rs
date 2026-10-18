@@ -36,7 +36,15 @@ impl Default for SvgOptions {
 /// A rendered shape body and the view box that fits it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SvgBody {
-    /// The `<defs>` and `<path>` elements, in path order.
+    /// The `<defs>` element, empty when the shape needs no definition.
+    pub defs: String,
+    /// One rendered `<path>` element per drawing path, in path order.
+    ///
+    /// A path that draws nothing renders as an empty string, so the list stays
+    /// index-aligned with the shape's own paths and a caller can read one path's
+    /// markup, or a run of them, without parsing the body back.
+    pub elements: Vec<String>,
+    /// The `<defs>` element and every `<path>` element, in path order.
     pub body: String,
     /// View box as `(x, y, width, height)`.
     pub view_box: (f32, f32, f32, f32),
@@ -63,7 +71,7 @@ impl SvgBody {
 pub(crate) fn body(shape: &Shape, options: &SvgOptions) -> Result<SvgBody, Error> {
     check_finite(shape, options)?;
     let mut defs = String::new();
-    let mut paths = String::new();
+    let mut elements: Vec<String> = Vec::with_capacity(shape.paths.len());
     for (index, path) in shape.paths.iter().enumerate() {
         match path {
             DrawPath::Fill {
@@ -72,6 +80,9 @@ pub(crate) fn body(shape: &Shape, options: &SvgOptions) -> Result<SvgBody, Error
                 winding,
             } => {
                 if commands.is_empty() {
+                    // A path that draws nothing still holds its place, so the
+                    // elements stay index-aligned with the shape's own paths.
+                    elements.push(String::new());
                     continue;
                 }
                 let rule = match winding {
@@ -80,12 +91,14 @@ pub(crate) fn body(shape: &Shape, options: &SvgOptions) -> Result<SvgBody, Error
                 };
                 let paint = paint(style, &mut defs, &format!("g{index}"))?;
                 let data = path_data(commands);
+                let mut element = String::new();
                 write!(
-                    paths,
+                    element,
                     "<path d=\"{data}\" fill=\"{paint}\" fill-rule=\"{rule}\"{} />",
                     opacity("fill", style)
                 )
                 .expect("writing to a string cannot fail");
+                elements.push(element);
             }
             DrawPath::Stroke {
                 style,
@@ -93,6 +106,9 @@ pub(crate) fn body(shape: &Shape, options: &SvgOptions) -> Result<SvgBody, Error
                 closed,
             } => {
                 if commands.is_empty() {
+                    // A path that draws nothing still holds its place, so the
+                    // elements stay index-aligned with the shape's own paths.
+                    elements.push(String::new());
                     continue;
                 }
                 let data = outline(commands, *closed);
@@ -107,31 +123,39 @@ pub(crate) fn body(shape: &Shape, options: &SvgOptions) -> Result<SvgBody, Error
                 } else {
                     String::from(" vector-effect=\"non-scaling-stroke\"")
                 };
+                let mut element = String::new();
                 write!(
-                    paths,
+                    element,
                     "<path d=\"{data}\" fill=\"none\" stroke=\"{}\"",
                     style.color.hex()
                 )
                 .expect("writing to a string cannot fail");
-                write!(paths, " stroke-width=\"{}\"", number(width))
+                write!(element, " stroke-width=\"{}\"", number(width))
                     .expect("writing to a string cannot fail");
                 write!(
-                    paths,
+                    element,
                     " stroke-linecap=\"{}\" stroke-linejoin=\"{}\"{miter}{unaffected}{} />",
                     cap(style.start_cap),
                     join(style.join),
                     stroke_opacity(style),
                 )
                 .expect("writing to a string cannot fail");
+                elements.push(element);
             }
         }
     }
-    let mut body = String::new();
-    if !defs.is_empty() {
-        write!(body, "<defs>{defs}</defs>").expect("writing to a string cannot fail");
+    let defs_element = if defs.is_empty() {
+        String::new()
+    } else {
+        format!("<defs>{defs}</defs>")
+    };
+    let mut body = defs_element.clone();
+    for element in &elements {
+        body.push_str(element);
     }
-    body.push_str(&paths);
     Ok(SvgBody {
+        defs: defs_element,
+        elements,
         body,
         view_box: (
             shape.bounds.x_min,
@@ -354,7 +378,11 @@ fn join(join: Join) -> &'static str {
 }
 
 /// Formats an SVG `transform` attribute for an affine matrix.
-pub(crate) fn transform_attribute(matrix: &Matrix) -> String {
+///
+/// This is the form a gradient's own transform is written in, so a reader that
+/// has to reproduce the markup — or compare against it — formats a matrix the
+/// same way rather than re-implementing the layout.
+pub fn transform_attribute(matrix: &Matrix) -> String {
     format!(
         "matrix({} {} {} {} {} {})",
         number(matrix.a),
@@ -420,7 +448,11 @@ fn check_finite(shape: &Shape, options: &SvgOptions) -> Result<(), Error> {
 /// same `f32`, so a source value of 819.2 is written `819.2` instead of the
 /// binary approximation behind it. Values within [`EPSILON`] of zero are
 /// written as zero.
-pub(crate) fn number(value: f32) -> String {
+///
+/// This is the formatter every generated document is written with, so a reader
+/// that has to reproduce a number the markup carries — the seam a bake or a
+/// plan reads back — formats it the same way instead of guessing at a decimal.
+pub fn number(value: f32) -> String {
     if !value.is_finite() || value.abs() < EPSILON {
         return String::from("0");
     }

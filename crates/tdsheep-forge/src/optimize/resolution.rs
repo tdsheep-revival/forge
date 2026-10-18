@@ -19,7 +19,7 @@
 //!
 //! # How a factor is chosen
 //!
-//! The recorded rule classifies a document from its own markup: a document with
+//! The recorded rule classifies the paths a document retains: a document with
 //! fewer than a hundred path commands, at most twelve paths, no strokes and no
 //! gradient fills is *broad* artwork, and broad artwork needs half the texels of
 //! detailed artwork at the same placement scale. The rule then returns the
@@ -31,8 +31,8 @@
 //! The rule is deliberately conservative — it keeps sharp, stroked and gradient
 //! artwork at full density — and it answers "how dense does this use demand"
 //! rather than "how much can this use spare", which is why the gates decide
-//! whether a candidate is applied. A document the analysis cannot classify is
-//! never reduced.
+//! whether a candidate is applied. An asset that retains no geometry — a bake, a
+//! tile, a coverage plane, stored pixels — is never reduced.
 //!
 //! # What is tried
 //!
@@ -74,13 +74,15 @@
 
 use std::collections::BTreeMap;
 
+use framewright::shape::{Command, DrawPath, FillStyle};
+
 use super::measure::{self, CoveragePlane};
 use super::pipeline::{AssetFacts, BarrierEntry, Change, Outcome, State, Step, remap_definitions};
 use super::{
     DENSITY_FACTORS, MINIMUM_DENSITY, MINIMUM_DENSITY_AREA, OptimizeError, SvgHeader, rewrite_svg,
     svg_header,
 };
-use crate::compile::map::{MapAsset, digest};
+use crate::compile::map::{AssetGeometry, MapAsset, digest};
 
 /// Reduces the density of every eligible background texture.
 pub(super) fn reduce<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
@@ -93,8 +95,13 @@ pub(super) fn reduce<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeErro
         if !eligible(state, &path, facts) {
             continue;
         }
-        let Some(chosen) = density_factor(&asset.svg, facts.max_scale, state.options.max_zoom)
-        else {
+        // Only a document the compiler built from one shape's own paths has typed
+        // paths to classify; a bake, a tile, a coverage plane and stored pixels
+        // carry no geometry and are left at the density they have.
+        let Some(geometry) = &asset.geometry else {
+            continue;
+        };
+        let Some(chosen) = density_factor(geometry, facts.max_scale, state.options.max_zoom) else {
             continue;
         };
         for factor in trials_at_most(chosen) {
@@ -280,12 +287,12 @@ pub fn passes(
 
 /// Returns the recorded density factor for one document, when it reduces.
 ///
-/// The rule is the recorded one: classify the document, demand half the texels
-/// for broad artwork, and take the smallest recorded factor that covers
+/// The rule is the recorded one: classify the retained paths, demand half the
+/// texels for broad artwork, and take the smallest recorded factor that covers
 /// `demand * scale * max_zoom / 2`. A factor of one is not a reduction, and no
 /// factor at all is returned then.
-pub fn density_factor(svg: &str, scale: f64, max_zoom: f64) -> Option<f64> {
-    let paths = path_facts(svg)?;
+pub fn density_factor(geometry: &AssetGeometry, scale: f64, max_zoom: f64) -> Option<f64> {
+    let paths = path_facts(geometry)?;
     let broad = paths.commands < 100 && paths.paths <= 12 && !paths.strokes && !paths.gradients;
     let demand = if broad { 0.5 } else { 1.0 };
     let required = demand * scale * max_zoom / 2.0;
@@ -295,7 +302,7 @@ pub fn density_factor(svg: &str, scale: f64, max_zoom: f64) -> Option<f64> {
         .filter(|factor| *factor < MINIMUM_DENSITY)
 }
 
-/// What one document's markup says about the artwork it draws.
+/// What one document's own paths say about the artwork it draws.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct PathFacts {
     /// How many paths the document draws.
@@ -308,40 +315,67 @@ struct PathFacts {
     gradients: bool,
 }
 
-/// Reads the drawing facts out of one generated document.
+/// Reads the drawing facts out of one asset's retained geometry.
 ///
-/// Only the `<path>` elements are read, and only the three attributes the
-/// recorded rule looks at: the outline's commands, whether the path is stroked,
-/// and whether its fill is a gradient. A document that draws no path at all
-/// cannot be classified and is refused.
-fn path_facts(svg: &str) -> Option<PathFacts> {
-    let body = &svg[svg.find('>')? + 1..];
+/// Only the three things the recorded rule looks at are read: the outline's
+/// commands, whether the path is stroked, and whether its fill is a gradient. A
+/// document that draws no path at all cannot be classified and is refused.
+fn path_facts(geometry: &AssetGeometry) -> Option<PathFacts> {
     let mut facts = PathFacts::default();
-    let mut cursor = 0;
-    while let Some(offset) = body[cursor..].find("<path") {
-        let start = cursor + offset + "<path".len();
-        let end = body[start..].find('>')? + start;
-        let element = &body[start..end];
-        cursor = end;
+    for path in &geometry.paths {
+        // A path that draws nothing has no markup and is not a path the document
+        // draws.
+        if path.commands().is_empty() {
+            continue;
+        }
         facts.paths += 1;
-        if let Some(data) = super::attribute(element, "d") {
-            facts.commands += data
-                .chars()
-                .filter(|character| matches!(character, 'M' | 'L' | 'Q' | 'C' | 'Z'))
-                .count();
-        }
-        if let Some(stroke) = super::attribute(element, "stroke")
-            && stroke != "none"
-        {
-            facts.strokes = true;
-        }
-        if let Some(fill) = super::attribute(element, "fill")
-            && fill.starts_with("url(")
-        {
-            facts.gradients = true;
+        facts.commands += markup_commands(path);
+        match path {
+            DrawPath::Stroke { .. } => facts.strokes = true,
+            DrawPath::Fill { style, .. } => {
+                facts.gradients |= !matches!(style, FillStyle::Solid(_));
+            }
         }
     }
     (facts.paths > 0).then_some(facts)
+}
+
+/// Returns how many command letters one path's outline carries in the markup.
+///
+/// The writer closes a contour with a `Z` wherever the pen came back to where it
+/// started, so a closed path carries one more letter per closed subpath than it
+/// has typed commands. The recorded rule counted those letters, so counting them
+/// here is what keeps its threshold meaning the same thing.
+fn markup_commands(path: &DrawPath) -> usize {
+    let (commands, close) = match path {
+        DrawPath::Fill { commands, .. } => (commands.as_slice(), true),
+        DrawPath::Stroke {
+            commands, closed, ..
+        } => (commands.as_slice(), *closed),
+    };
+    if !close {
+        return commands.len();
+    }
+    let mut start = None;
+    let mut end = None;
+    let mut closes = 0_usize;
+    for command in commands {
+        match *command {
+            Command::MoveTo(point) => {
+                if start.is_some() && start == end {
+                    closes += 1;
+                }
+                start = Some(point);
+                end = Some(point);
+            }
+            Command::LineTo(point) => end = Some(point),
+            Command::Quadratic { to, .. } | Command::Cubic { to, .. } => end = Some(to),
+        }
+    }
+    if start.is_some() && start == end {
+        closes += 1;
+    }
+    commands.len() + closes
 }
 
 /// Returns one document rewritten at a reduced density.

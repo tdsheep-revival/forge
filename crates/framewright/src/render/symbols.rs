@@ -12,10 +12,10 @@
 //! come from the traversal index alone, never from a source character id, so
 //! two equal visuals produce equal markup and hash to one symbol.
 //!
-//! Visibility is not consulted here. A timeline hides an instance over time,
-//! while a static symbol is one authored pose; the reference display lists a
-//! symbol is built from carry no visibility flag at all, so every instance of
-//! that pose is drawn.
+//! An invisible placement contributes nothing: no artwork, no bounds and no
+//! clip geometry. The resolved display list carries the source's own visibility
+//! flag, so a static symbol is built from exactly the placements that render,
+//! however deeply a hidden child sits inside the subtree.
 
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -25,7 +25,7 @@ use crate::core::ids::{CharacterId, Depth};
 use crate::render::SvgOptions;
 use crate::render::effects::{color_transform_svg, filter_padding, filters_svg};
 use crate::render::svg::{number, path_data, transform_attribute};
-use crate::shape::{DrawPath, Shape};
+use crate::shape::{DrawPath, Shape, Winding};
 use crate::source::{Definition, Document, Error};
 use crate::timeline::placement::{Instance, evaluate};
 
@@ -41,6 +41,26 @@ pub struct ClipPiece {
     pub transform: Matrix,
     /// SVG path data for the outline.
     pub data: String,
+    /// Winding rule that decides what the outline's filled geometry covers.
+    pub winding: Winding,
+}
+
+/// Writes one clip outline as the SVG element a `clipPath` holds.
+///
+/// A Flash vector mask clips by filled geometry, and the outline's winding rule
+/// decides which part of it is inside. SVG's default is non-zero, so naming a
+/// non-zero rule would only add a redundant attribute; an even-odd outline has
+/// to say so or the renderer fills its hole in.
+pub fn clip_piece_element(piece: &ClipPiece) -> String {
+    let rule = match piece.winding {
+        Winding::EvenOdd => " clip-rule=\"evenodd\"",
+        Winding::NonZero => "",
+    };
+    format!(
+        "<path transform=\"{}\" d=\"{}\"{rule}/>",
+        transform_attribute(&piece.transform),
+        piece.data,
+    )
 }
 
 /// A rendered static character.
@@ -125,6 +145,11 @@ impl<'a> StaticSymbols<'a> {
                 let frames = self.frames(character)?;
                 let mut children: Vec<Rect> = Vec::new();
                 for placement in frames.first().map(Vec::as_slice).unwrap_or_default() {
+                    // A hidden instance draws nothing, so it cannot move the
+                    // symbol's bounds.
+                    if !placement.visible {
+                        continue;
+                    }
                     if self.is_text_only(placement.character)? {
                         continue;
                     }
@@ -183,6 +208,7 @@ impl<'a> StaticSymbols<'a> {
             .map(|piece| ClipPiece {
                 transform: translated(&piece.transform, -bounds.x_min, -bounds.y_min),
                 data: piece.data,
+                winding: piece.winding,
             })
             .collect();
         Ok(StaticBody { body, bounds, clip })
@@ -244,6 +270,11 @@ impl<'a> StaticSymbols<'a> {
                     let mut all_text = true;
                     for frame in &frames {
                         for placement in frame {
+                            // A hidden child draws nothing, so it cannot make a
+                            // text container non-text.
+                            if !placement.visible {
+                                continue;
+                            }
                             if !self.text_only(placement.character, stack)? {
                                 all_text = false;
                                 break;
@@ -289,6 +320,11 @@ impl<'a> StaticSymbols<'a> {
                 let mut all_static = frames.len() == 1;
                 if all_static {
                     for placement in &frames[0] {
+                        // A hidden child contributes nothing, so it cannot make
+                        // an otherwise static frame animated.
+                        if !placement.visible {
+                            continue;
+                        }
                         if !self.static_artwork(placement.character, stack)? {
                             all_static = false;
                             break;
@@ -343,6 +379,11 @@ impl<'a> StaticSymbols<'a> {
         let mut children = String::new();
         let mut clip: Vec<ClipPiece> = Vec::new();
         for (index, placement) in ordered.iter().enumerate() {
+            // A hidden instance draws nothing and clips nothing: no artwork, no
+            // bounds and no mask geometry.
+            if !placement.visible {
+                continue;
+            }
             if self.is_text_only(placement.character)? {
                 continue;
             }
@@ -374,13 +415,7 @@ impl<'a> StaticSymbols<'a> {
             let mask_id = format!("{child_path}_mask");
             let mut pieces = String::new();
             for piece in &child.clip {
-                write!(
-                    pieces,
-                    "<path transform=\"{}\" d=\"{}\"/>",
-                    transform_attribute(&piece.transform),
-                    piece.data,
-                )
-                .expect("writing to a string cannot fail");
+                pieces.push_str(&clip_piece_element(piece));
             }
             write!(
                 mask_definitions,
@@ -421,9 +456,12 @@ fn shape_rendered(shape: &Shape, transform: Matrix) -> Result<Rendered, Error> {
         .paths
         .iter()
         .filter_map(|path| match path {
-            DrawPath::Fill { commands, .. } => Some(ClipPiece {
+            DrawPath::Fill {
+                commands, winding, ..
+            } => Some(ClipPiece {
                 transform,
                 data: path_data(commands),
+                winding: *winding,
             }),
             DrawPath::Stroke { .. } => None,
         })
@@ -644,9 +682,9 @@ mod tests {
         assert!(rendered.body.contains("#0000ff"));
         assert!(
             rendered.body.contains(
-                "<path transform=\"matrix(1 0 0 1 0 0)\" d=\"M0 0 L8 0 L8 8 L0 8 L0 0 Z\"/>"
+                "<path transform=\"matrix(1 0 0 1 0 0)\" d=\"M0 0 L8 0 L8 8 L0 8 L0 0 Z\" clip-rule=\"evenodd\"/>"
             ),
-            "the mask geometry is one user-space path per outline: {}",
+            "the mask geometry is one user-space path per outline, with its winding rule: {}",
             rendered.body,
         );
         assert_eq!(rendered.clip.len(), 2, "masks contribute their outlines");

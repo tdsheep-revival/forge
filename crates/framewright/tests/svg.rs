@@ -63,6 +63,68 @@ fn layered_fills_render_in_source_order() {
 }
 
 #[test]
+fn the_elements_are_the_body_in_path_order() {
+    let drawing = Drawing::new(vec![
+        Layer {
+            fills: vec![FillSpec::Solid(Rgba::rgb(255, 0, 0))],
+            strokes: Vec::new(),
+            subpaths: vec![filled_rect(0.0, 0.0, 10.0, 10.0)],
+        },
+        Layer {
+            fills: vec![FillSpec::Solid(Rgba::rgb(0, 0, 255))],
+            strokes: Vec::new(),
+            subpaths: vec![filled_rect(5.0, 5.0, 10.0, 10.0)],
+        },
+    ]);
+    let body = render(&drawing);
+    // One element per drawing path, in path order, and the body is the
+    // optional `<defs>` element followed by their concatenation: a reader gets
+    // one path's markup, or a run of paths, without parsing the body back.
+    assert!(body.defs.is_empty());
+    assert_eq!(body.elements.len(), shape(&drawing).paths.len());
+    assert_eq!(body.elements.concat(), body.body);
+    assert!(
+        body.elements[0].contains("fill=\"#ff0000\""),
+        "{}",
+        body.elements[0]
+    );
+    assert!(
+        body.elements[1].contains("fill=\"#0000ff\""),
+        "{}",
+        body.elements[1]
+    );
+
+    // A definition the paths need travels ahead of them, so rebuilding the body
+    // from the pieces is exactly the body the renderer wrote.
+    let gradient = Drawing::new(vec![Layer {
+        fills: vec![FillSpec::Linear {
+            transform: Transform::IDENTITY,
+            spread: Spread::Pad,
+            interpolation: Interpolation::Rgb,
+            stops: vec![(0, Rgba::rgb(255, 255, 255)), (255, Rgba::rgb(0, 0, 0))],
+        }],
+        strokes: Vec::new(),
+        subpaths: vec![filled_rect(0.0, 0.0, 8.0, 8.0)],
+    }]);
+    let rendered = render(&gradient);
+    assert_eq!(
+        format!("{}{}", rendered.defs, rendered.elements.concat()),
+        rendered.body
+    );
+    assert!(rendered.defs.starts_with("<defs>") && rendered.defs.ends_with("</defs>"));
+    assert!(
+        rendered.elements[0].contains("url(#g0)"),
+        "{}",
+        rendered.elements[0]
+    );
+    assert_eq!(rendered.elements.len(), shape(&gradient).paths.len());
+
+    // The rendered bytes are unchanged: the same drawing still renders the same
+    // document, and that document is still the one its own elements rebuild.
+    assert_eq!(body.document(), render(&drawing).document());
+}
+
+#[test]
 fn a_hole_renders_as_one_path_with_two_subpaths() {
     let mut ops = rectangle_ops(0.0, 0.0, 20.0, 20.0);
     ops.extend([

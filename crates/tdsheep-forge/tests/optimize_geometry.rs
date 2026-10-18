@@ -1,21 +1,23 @@
 //! The geometry pass: what a document splits into, what the recorded rules
 //! refuse, and what the chain does with a real candidate.
 //!
-//! The analysis is pure, so every rule is asserted on markup this repository
-//! writes: a silhouette keeps its raster runs around its polygons in paint
-//! order, a hole, a group, a filter and an unsupported command all refuse the
-//! document, and a contour is only a polygon when it is one closed simple
-//! outline of a solid fill with enough area. The engine-backed cases at the end
-//! run the whole chain over a synthetic map and skip themselves unless
+//! The analysis is pure, so every rule is asserted on the typed geometry the
+//! compiler retains: a silhouette keeps its raster runs around its polygons in
+//! paint order, a hole, a stroke and an unsupported command all refuse the
+//! document, and a contour is only a polygon when it is one simple outline of a
+//! solid fill with enough area. The engine-backed cases at the end run the whole
+//! chain over a synthetic map and skip themselves unless
 //! `TDSHEEP_FORGE_GODOT_LIB` names a built library.
 
+use framewright::core::color::Color;
+use framewright::core::geometry::Point;
+use framewright::shape::{Command, DrawPath, FillStyle, Winding};
 use image::{Rgba, RgbaImage};
-use tdsheep_forge::compile::map::PlanPart;
+use tdsheep_forge::compile::map::{AssetGeometry, PlanPart};
 use tdsheep_forge::delivery::ROOT_NAMESPACE;
 use tdsheep_forge::delivery::map::{SYMBOLS_DIRECTORY, asset_spec, sprite_transform};
 use tdsheep_forge::optimize::geometry::{
-    Part, covered_area, document_parts, passes, polygon, polygon_area, solid_color,
-    within_detail_budget,
+    Part, covered_area, geometry_parts, passes, polygon, polygon_area, within_detail_budget,
 };
 use tdsheep_forge::optimize::measure::{Gates, ImageError};
 use tdsheep_forge::optimize::pipeline::{self, Change};
@@ -23,53 +25,25 @@ use tdsheep_forge::optimize::{CURVE_TOLERANCE, MAXIMUM_DETAIL_AREA, OptimizeOpti
 
 mod support;
 
-/// Returns one generated document with the recorded header and `body`.
-fn document(view: [f32; 4], body: &str) -> String {
-    format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" \
-         viewBox=\"{} {} {} {}\">{body}</svg>\n",
-        view[2] * 2.0,
-        view[3] * 2.0,
-        view[0],
-        view[1],
-        view[2],
-        view[3],
-    )
+/// Returns the geometry of one big solid square, which is one polygon part.
+fn square() -> AssetGeometry {
+    support::geometry(vec![support::filled(
+        &[[0.0, 0.0], [160.0, 0.0], [160.0, 160.0], [0.0, 160.0]],
+        Color::new(180, 60, 60, 255),
+    )])
 }
 
-/// Returns a document of one big solid square, which is one polygon part.
-fn square() -> String {
-    document(
-        [0.0, 0.0, 160.0, 160.0],
-        "<path d=\"M0 0 L160 0 L160 160 L0 160 Z\" fill=\"#b43c3c\" fill-rule=\"nonzero\" />",
-    )
-}
-
-/// Returns a document of one closed contour of `segments` straight edges.
+/// Returns the geometry of one closed contour of `segments` straight edges.
 ///
 /// The vertices sit on a circle in order, so the contour is convex: the only
 /// rule it can break is the number of commands.
-fn many_edges(segments: usize) -> String {
-    let mut data = String::new();
+fn many_edges(segments: usize) -> AssetGeometry {
+    let mut points = Vec::new();
     for step in 0..segments {
-        let angle = std::f64::consts::TAU * f64::from(step as u32) / f64::from(segments as u32);
-        let x = 80.0 + 60.0 * angle.cos();
-        let y = 80.0 + 60.0 * angle.sin();
-        data.push_str(&format!("{}{x} {y}", if step == 0 { "M" } else { " L" }));
+        let angle = std::f64::consts::TAU * step as f64 / segments as f64;
+        points.push([80.0 + 60.0 * angle.cos(), 80.0 + 60.0 * angle.sin()]);
     }
-    data.push_str(" Z");
-    document([0.0, 0.0, 160.0, 160.0], &path(&data, "#204020", None))
-}
-
-/// Returns one `<path>` element as the writer emits it.
-fn path(data: &str, fill: &str, stroke: Option<(&str, f32)>) -> String {
-    match stroke {
-        Some((color, width)) => format!(
-            "<path d=\"{data}\" fill=\"none\" stroke=\"{color}\" stroke-width=\"{width}\" \
-             stroke-linecap=\"round\" stroke-linejoin=\"round\" />"
-        ),
-        None => format!("<path d=\"{data}\" fill=\"{fill}\" fill-rule=\"nonzero\" />"),
-    }
+    support::geometry(vec![support::filled(&points, Color::new(32, 64, 32, 255))])
 }
 
 /// Returns the color of one polygon part.
@@ -90,50 +64,61 @@ fn points(part: &Part) -> Vec<[f64; 2]> {
 
 #[test]
 fn a_solid_square_becomes_one_polygon_part() {
-    let parts = document_parts(&square()).expect("a solid square is a candidate");
+    let parts = geometry_parts(&square(), 2.0).expect("a solid square is a candidate");
     assert_eq!(parts.parts.len(), 1);
     assert_eq!(parts.details(), 0);
     assert_eq!(
         points(&parts.parts[0]),
         vec![[0.0, 0.0], [160.0, 0.0], [160.0, 160.0], [0.0, 160.0]]
     );
-    let color = color(&parts.parts[0]);
-    assert!((color[0] - 180.0 / 255.0).abs() < 1e-9);
-    assert_eq!(color[3], 1.0);
+    assert_eq!(
+        color(&parts.parts[0]),
+        [180.0 / 255.0, 60.0 / 255.0, 60.0 / 255.0, 1.0]
+    );
 }
 
 #[test]
 fn a_silhouette_keeps_its_raster_runs_in_paint_order() {
     // A gradient run, one polygon, then a stroked run: the parts are the three
     // runs in the order the source drew them, and the raster runs carry their
-    // paths verbatim while the polygon carries its points.
-    let body = format!(
-        "<defs><linearGradient id=\"g0\"><stop offset=\"0\" stop-color=\"#ffffff\" \
-         /></linearGradient></defs>{}{}{}",
-        path("M0 0 L10 0 L10 10 Z", "url(#g0)", None),
-        path("M0 0 L160 0 L160 160 L0 160 Z", "#b43c3c", None),
-        path("M20 20 L30 20", "#000000", Some(("#202020", 4.0))),
-    );
-    let parts = document_parts(&document([0.0, 0.0, 160.0, 160.0], &body))
-        .expect("a gradient run, a polygon and a stroke are parts");
+    // own elements while the polygon carries its points.
+    let silhouette = support::geometry(vec![
+        support::gradient(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]),
+        support::filled(
+            &[[0.0, 0.0], [160.0, 0.0], [160.0, 160.0], [0.0, 160.0]],
+            Color::new(180, 60, 60, 255),
+        ),
+        support::stroked(&[[20.0, 20.0], [30.0, 20.0]], Color::new(32, 32, 32, 255)),
+    ]);
+    let parts =
+        geometry_parts(&silhouette, 2.0).expect("a gradient run, a polygon and a stroke are parts");
     assert_eq!(parts.parts.len(), 3);
     assert_eq!(parts.details(), 2);
     match &parts.parts[0] {
-        Part::Raster { body } => assert!(body.contains("url(#g0)"), "{body}"),
+        Part::Raster { elements, .. } => {
+            let body = elements.concat();
+            assert!(body.contains("url(#g0)"), "{body}");
+        }
         Part::Polygon { .. } => panic!("the gradient path is not a polygon"),
     }
     assert!(matches!(parts.parts[1], Part::Polygon { .. }));
     match &parts.parts[2] {
-        Part::Raster { body } => assert!(body.contains("stroke=\"#202020\""), "{body}"),
+        Part::Raster { elements, .. } => {
+            let body = elements.concat();
+            assert!(body.contains("stroke=\"#202020\""), "{body}");
+        }
         Part::Polygon { .. } => panic!("a stroked path is not a polygon"),
     }
     // Every part is rebuilt with the document's own header and definitions, so
     // a delivered part declares exactly what the source declared.
     let rebuilt = parts.document("M0 0 L1 1 Z");
+    assert!(rebuilt.starts_with("<svg xmlns="), "{rebuilt}");
+    assert!(rebuilt.contains("viewBox=\"0 0 160 160\""), "{rebuilt}");
     assert!(
-        rebuilt.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\""),
+        rebuilt.contains("width=\"320\" height=\"320\""),
         "{rebuilt}"
     );
+    assert!(rebuilt.ends_with("M0 0 L1 1 Z</svg>\n"), "{rebuilt}");
     assert!(!parts.defs.is_empty());
 }
 
@@ -142,12 +127,19 @@ fn a_hole_leaves_the_document_rasterized() {
     // Two subpaths are a contour with a hole, and this pass never invents hole
     // topology: the path stays a raster part, and a document with no polygon
     // part at all is not a candidate.
-    let holed = document(
-        [0.0, 0.0, 160.0, 160.0],
-        "<path d=\"M0 0 L160 0 L160 160 L0 160 Z M40 40 L120 40 L120 120 L40 120 Z\" \
-         fill=\"#b43c3c\" fill-rule=\"evenodd\" />",
-    );
-    assert!(document_parts(&holed).is_none());
+    let mut commands = support::contour(&[[0.0, 0.0], [160.0, 0.0], [160.0, 160.0], [0.0, 160.0]]);
+    commands.extend(support::contour(&[
+        [40.0, 40.0],
+        [120.0, 40.0],
+        [120.0, 120.0],
+        [40.0, 120.0],
+    ]));
+    let holed = support::geometry(vec![DrawPath::Fill {
+        style: FillStyle::Solid(Color::new(180, 60, 60, 255)),
+        commands,
+        winding: Winding::EvenOdd,
+    }]);
+    assert!(geometry_parts(&holed, 2.0).is_none());
 }
 
 #[test]
@@ -156,67 +148,32 @@ fn a_contour_with_too_many_commands_is_not_a_polygon() {
     // it carries more commands than the recorded limit: a scene would spend more
     // geometry on it than the texture it replaces is worth, so it stays raster
     // and a document with no polygon part at all is not a candidate.
-    assert!(document_parts(&many_edges(60)).is_none());
+    assert!(geometry_parts(&many_edges(60), 2.0).is_none());
     // At the recorded limit it is a polygon: forty edges is inside the bound.
-    let parts = document_parts(&many_edges(40)).expect("a forty-edge contour is a polygon");
+    let parts = geometry_parts(&many_edges(40), 2.0).expect("a forty-edge contour is a polygon");
     assert_eq!(parts.parts.len(), 1);
     assert!(matches!(parts.parts[0], Part::Polygon { .. }));
 }
 
 #[test]
-fn a_document_the_analysis_cannot_prove_safe_is_refused() {
-    let cases = [
-        // A group needs a compositing rule the analysis does not model.
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<g><path d=\"M0 0 L160 0 L160 160 L0 160 Z\" fill=\"#b43c3c\" /></g>",
-        ),
-        // A filter is a rasterized effect, never a polygon.
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<g filter=\"url(#p0)\"><path d=\"M0 0 L160 0 L160 160 L0 160 Z\" fill=\"#b43c3c\" /></g>",
-        ),
-        // A clip path, a mask and an inline style are the same kind of markup.
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<path d=\"M0 0 L160 0 L160 160 L0 160 Z\" fill=\"#b43c3c\" clip-path=\"url(#c)\" />",
-        ),
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<path d=\"M0 0 L160 0 L160 160 L0 160 Z\" fill=\"#b43c3c\" mask=\"url(#m)\" />",
-        ),
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<path d=\"M0 0 L160 0 L160 160 L0 160 Z\" style=\"fill:#b43c3c\" />",
-        ),
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<g opacity=\"0.5\"><path d=\"M0 0 L160 0 L160 160 L0 160 Z\" fill=\"#b43c3c\" /></g>",
-        ),
-        // A transform would move the outline out of the document's own space.
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<path d=\"M0 0 L160 0 L160 160 L0 160 Z\" fill=\"#b43c3c\" transform=\"translate(4 4)\" />",
-        ),
-        // A drawing primitive that is not a path.
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<rect x=\"0\" y=\"0\" width=\"160\" height=\"160\" fill=\"#b43c3c\" />",
-        ),
-        // A filter definition hidden inside `<defs>`.
-        document(
-            [0.0, 0.0, 160.0, 160.0],
-            "<defs><filter id=\"f\"></filter></defs><path d=\"M0 0 L160 0 L160 160 L0 160 Z\" fill=\"#b43c3c\" />",
-        ),
-        // A document that is not the generated form at all.
-        String::from("<svg width=\"1\" height=\"1\"><path d=\"M0 0 Z\" /></svg>"),
-    ];
-    for markup in cases {
-        assert!(
-            document_parts(&markup).is_none(),
-            "the analysis accepted {markup}"
-        );
-    }
+fn the_recorded_limit_counts_the_implicitly_closing_letter() {
+    // The recorded limit counts the command letters the markup carries, and a
+    // fill contour is implicitly closed: a forty-six-edge contour carries one
+    // `M`, forty-five `L`s and the closing `Z`, which is exactly the bound. One
+    // more edge is over it, so the count is the markup's and not the typed
+    // model's.
+    let parts = geometry_parts(&many_edges(46), 2.0).expect("the bound is inclusive");
+    assert!(matches!(parts.parts[0], Part::Polygon { .. }));
+    assert!(geometry_parts(&many_edges(47), 2.0).is_none());
+}
+
+#[test]
+fn a_document_that_draws_nothing_is_refused() {
+    // A geometry whose paths all draw nothing has no polygon to offer, so the
+    // document is not a candidate at all.
+    let empty = support::geometry(Vec::new());
+    assert!(empty.paths.is_empty());
+    assert!(geometry_parts(&empty, 2.0).is_none());
 }
 
 #[test]
@@ -224,105 +181,138 @@ fn more_parts_than_the_recorded_limit_is_refused() {
     // Twelve polygons are the most drawing parts the recorded rule spends on one
     // document; a thirteenth costs more draw calls than the artwork is worth.
     let build = |count: usize| {
-        let mut body = String::new();
+        let mut paths = Vec::new();
         for step in 0..count {
-            let x = f64::from(step as u32) * 4.0;
-            body.push_str(&path(
-                &format!("M{x} 0 L{} 0 L{} 79 L{x} 79 Z", x + 79.0, x + 79.0),
-                "#b43c3c",
-                None,
+            let x = step as f64 * 4.0;
+            paths.push(support::filled(
+                &[[x, 0.0], [x + 79.0, 0.0], [x + 79.0, 79.0], [x, 79.0]],
+                Color::new(180, 60, 60, 255),
             ));
         }
-        document([0.0, 0.0, 160.0, 160.0], &body)
+        support::geometry(paths)
     };
-    let twelve = document_parts(&build(12)).expect("twelve parts are within the limit");
+    let twelve = geometry_parts(&build(12), 2.0).expect("twelve parts are within the limit");
     assert_eq!(twelve.parts.len(), 12);
     assert_eq!(twelve.details(), 0);
-    assert!(document_parts(&build(13)).is_none());
+    assert!(geometry_parts(&build(13), 2.0).is_none());
 }
 
 #[test]
 fn a_polygon_needs_enough_area_and_a_solid_color() {
     // A twelve-unit square covers 144 units where the recorded rules ask for at
     // least 5000, so it stays a raster part beside the square that qualifies.
-    let small = document(
-        [0.0, 0.0, 160.0, 160.0],
-        &format!(
-            "{}{}",
-            path("M20 20 L32 20 L32 32 L20 32 Z", "#20c020", None),
-            path("M0 0 L160 0 L160 160 L0 160 Z", "#b43c3c", None),
+    let small = support::geometry(vec![
+        support::filled(
+            &[[20.0, 20.0], [32.0, 20.0], [32.0, 32.0], [20.0, 32.0]],
+            Color::new(32, 192, 32, 255),
         ),
-    );
-    let parts = document_parts(&small).expect("the square is still a candidate");
+        support::filled(
+            &[[0.0, 0.0], [160.0, 0.0], [160.0, 160.0], [0.0, 160.0]],
+            Color::new(180, 60, 60, 255),
+        ),
+    ]);
+    let parts = geometry_parts(&small, 2.0).expect("the square is still a candidate");
     assert_eq!(parts.parts.len(), 2);
     assert_eq!(parts.details(), 1);
     assert!(matches!(parts.parts[0], Part::Raster { .. }));
 
     // A gradient fill is not a solid color, so it can never become a fill.
-    let gradient = document(
-        [0.0, 0.0, 160.0, 160.0],
-        &format!(
-            "{}{}",
-            path("M0 0 L160 0 L160 160 L0 160 Z", "url(#g0)", None),
-            path("M0 0 L160 0 L160 160 L0 160 Z", "#b43c3c", None),
-        ),
-    );
-    let parts = document_parts(&gradient).expect("the filled square is a candidate");
+    let outline = &[[0.0, 0.0], [160.0, 0.0], [160.0, 160.0], [0.0, 160.0]];
+    let shaded = support::geometry(vec![
+        support::gradient(outline),
+        support::filled(outline, Color::new(180, 60, 60, 255)),
+    ]);
+    let parts = geometry_parts(&shaded, 2.0).expect("the filled square is a candidate");
     assert_eq!(parts.parts.len(), 2);
     assert!(matches!(parts.parts[0], Part::Raster { .. }));
 }
 
 #[test]
-fn a_polygon_is_one_closed_simple_contour_of_lines_and_quadratics() {
-    assert!(polygon("M0 0 L10 0 L10 10 L0 10 Z").is_some());
-    assert!(polygon("M0 0 Q5 0 10 0 L10 10 Q5 10 0 10 Z").is_some());
+fn a_polygon_is_one_simple_contour_of_lines_and_quadratics() {
+    let square = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+    assert!(polygon(&support::contour(&square)).is_some());
+    let quadratic = vec![
+        Command::MoveTo(Point::new(0.0, 0.0)),
+        Command::Quadratic {
+            control: Point::new(5.0, 0.0),
+            to: Point::new(10.0, 0.0),
+        },
+        Command::LineTo(Point::new(10.0, 10.0)),
+        Command::Quadratic {
+            control: Point::new(5.0, 10.0),
+            to: Point::new(0.0, 10.0),
+        },
+    ];
+    assert!(polygon(&quadratic).is_some());
     // Repeats collapse, and the closing repeat is dropped.
+    let repeated = [
+        [0.0, 0.0],
+        [0.0, 0.0],
+        [10.0, 0.0],
+        [10.0, 10.0],
+        [0.0, 10.0],
+    ];
     assert_eq!(
-        polygon("M0 0 L0 0 L10 0 L10 10 L0 10 L0 0 Z")
+        polygon(&support::contour(&repeated))
             .expect("repeated points collapse")
             .len(),
         4
     );
-    // An unclosed outline is not a polygon.
-    assert!(polygon("M0 0 L10 0 L10 10 L0 10").is_none());
-    // A second subpath, or anything after the close, is not one contour.
-    assert!(polygon("M0 0 L10 0 L10 10 Z M4 4 L5 4 L5 5 Z").is_none());
-    assert!(polygon("M0 0 L10 0 L10 10 Z L4 4").is_none());
-    // An unsupported command is never guessed at.
-    assert!(polygon("M0 0 L10 0 C10 10 0 10 0 0 Z").is_none());
-    assert!(polygon("M0 0 L10 0 A5 5 0 0 1 0 10 Z").is_none());
-    assert!(polygon("M0 0 L10 0 L10 10 L0 10 z").is_none());
+    // A second subpath is a hole, and this pass never invents hole topology.
+    let mut hole = support::contour(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]);
+    hole.extend(support::contour(&[[4.0, 4.0], [5.0, 4.0], [5.0, 5.0]]));
+    assert!(polygon(&hole).is_none());
+    // A cubic is refused rather than approximated: the recorded rule flattens
+    // quadratics and nothing else.
+    let cubic = vec![
+        Command::MoveTo(Point::new(0.0, 0.0)),
+        Command::LineTo(Point::new(10.0, 0.0)),
+        Command::Cubic {
+            control_a: Point::new(10.0, 10.0),
+            control_b: Point::new(0.0, 10.0),
+            to: Point::new(0.0, 0.0),
+        },
+    ];
+    assert!(polygon(&cubic).is_none());
     // A contour shorter than three points is not a polygon.
-    assert!(polygon("M0 0 L10 0 Z").is_none());
+    let two = vec![
+        Command::MoveTo(Point::new(0.0, 0.0)),
+        Command::LineTo(Point::new(10.0, 0.0)),
+    ];
+    assert!(polygon(&two).is_none());
 }
 
 #[test]
 fn too_many_points_and_self_intersection_are_refused() {
-    let mut data = String::from("M0 0");
+    let mut crowded = vec![[0.0, 0.0]];
     for step in 1..=1030 {
-        data.push_str(&format!(" L{step} {}", step % 7));
+        crowded.push([f64::from(step), (step % 7) as f64]);
     }
-    data.push_str(" Z");
     assert!(
-        polygon(&data).is_none(),
+        polygon(&support::contour(&crowded)).is_none(),
         "a contour with more than the recorded number of points is refused"
     );
     // A bow tie crosses itself, so its triangulation would not be its outline.
-    assert!(polygon("M0 0 L10 10 L10 0 L0 10 Z").is_none());
-    let bow = polygon("M0 0 L10 10 L10 0 L0 10 Z");
+    let bow_tie = [[0.0, 0.0], [10.0, 10.0], [10.0, 0.0], [0.0, 10.0]];
+    assert!(polygon(&support::contour(&bow_tie)).is_none());
+    let bow = polygon(&support::contour(&bow_tie));
     assert_eq!(bow, None);
 }
 
 #[test]
 fn quadratics_are_flattened_within_the_recorded_tolerance() {
-    let from = [0.0, 0.0];
-    let control = [80.0, 120.0];
-    let to = [160.0, 0.0];
-    let contour = format!(
-        "M{} {} Q{} {} {} {} L{} {} Z",
-        from[0], from[1], control[0], control[1], to[0], to[1], to[0], to[1]
-    );
-    let flattened = polygon(&contour).expect("a quadratic contour is a polygon");
+    let from: [f64; 2] = [0.0, 0.0];
+    let control: [f64; 2] = [80.0, 120.0];
+    let to: [f64; 2] = [160.0, 0.0];
+    let commands = vec![
+        Command::MoveTo(Point::new(from[0] as f32, from[1] as f32)),
+        Command::Quadratic {
+            control: Point::new(control[0] as f32, control[1] as f32),
+            to: Point::new(to[0] as f32, to[1] as f32),
+        },
+        Command::LineTo(Point::new(to[0] as f32, to[1] as f32)),
+    ];
+    let flattened = polygon(&commands).expect("a quadratic contour is a polygon");
     // The polyline is the outline with one extra closing point for the `L`.
     let mut samples = vec![from];
     samples.extend(flattened.iter().skip(1).copied());
@@ -424,15 +414,26 @@ fn the_gates_decide_a_candidate_with_its_patches() {
 }
 
 #[test]
-fn a_polygon_fill_color_is_a_six_digit_hex_color() {
-    assert_eq!(solid_color("#000000", 1.0), Some([0.0, 0.0, 0.0, 1.0]));
-    assert_eq!(solid_color("#ffffff", 0.5), Some([1.0, 1.0, 1.0, 0.5]));
-    assert_eq!(solid_color("#fff", 1.0), None);
-    assert_eq!(solid_color("red", 1.0), None);
-    assert_eq!(solid_color("url(#g0)", 1.0), None);
-    assert_eq!(solid_color("none", 1.0), None);
-    // An opacity outside the range is clamped to the range.
-    assert_eq!(solid_color("#ffffff", 2.0).map(|color| color[3]), Some(1.0));
+fn a_polygon_carries_the_fill_color_the_markup_carries() {
+    // The channels are exactly the hex digits the markup writes for a color.
+    let opaque = support::geometry(vec![support::filled(
+        &[[0.0, 0.0], [160.0, 0.0], [160.0, 160.0], [0.0, 160.0]],
+        Color::new(180, 60, 60, 255),
+    )]);
+    let parts = geometry_parts(&opaque, 2.0).expect("a solid square is a candidate");
+    assert_eq!(
+        color(&parts.parts[0]),
+        [180.0 / 255.0, 60.0 / 255.0, 60.0 / 255.0, 1.0]
+    );
+
+    // The alpha is the `fill-opacity` decimal the markup writes for a fill that
+    // is not opaque, which is the number this pass has always delivered.
+    let faded = support::geometry(vec![support::filled(
+        &[[0.0, 0.0], [160.0, 0.0], [160.0, 160.0], [0.0, 160.0]],
+        Color::new(180, 60, 60, 128),
+    )]);
+    let parts = geometry_parts(&faded, 2.0).expect("a translucent square is still a candidate");
+    assert_eq!(color(&parts.parts[0])[3], 0.5019608);
 }
 
 /// Returns the engine tools, or nothing when no library was built.
@@ -569,6 +570,46 @@ fn the_chain_draws_the_fixture_square_as_native_geometry() {
     // placed the texture in: an identity transform and the square's own corners.
     assert!((color[3] - 1.0).abs() < 1e-9);
     assert!((f64::from(bounds.width()) - (x_max - x_min)).abs() < 1e-6);
+}
+
+#[test]
+fn an_asset_without_retained_geometry_is_left_alone() {
+    let Some((tools, directory)) = tools() else {
+        return;
+    };
+    // The fixture square with the geometry the compiler retains dropped: a bake,
+    // a tile, a coverage plane and stored pixels all look exactly like this, and
+    // their markup is never taken apart.
+    let mut plan = support::background_map("m1");
+    let original = plan
+        .assets
+        .first()
+        .cloned()
+        .expect("the fixture draws one asset");
+    assert!(
+        original.geometry.is_some(),
+        "the fixture retains its geometry"
+    );
+    for asset in &mut plan.assets {
+        asset.geometry = None;
+    }
+    let options = OptimizeOptions::new(3.0);
+    let report = pipeline::run(&mut plan, &tools, ROOT_NAMESPACE, &options, &directory)
+        .expect("the chain runs");
+    assert!(
+        !report.changes.iter().any(|change| matches!(
+            change,
+            Change::Geometry { .. } | Change::GeometryRejected { .. }
+        )),
+        "{:?}",
+        report.changes
+    );
+    let row = report
+        .passes
+        .iter()
+        .find(|row| row.pass == "03-geometry")
+        .expect("the geometry pass reports a row");
+    assert_eq!((row.accepted, row.rejected, row.changed_assets), (0, 0, 0));
 }
 
 #[test]

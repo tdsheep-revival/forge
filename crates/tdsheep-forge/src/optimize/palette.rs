@@ -94,7 +94,7 @@ pub(super) fn quantize<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeEr
     let mut refusals: Vec<(String, String, Option<u64>, Option<u64>)> = Vec::new();
     for index in 0..state.plan.assets.len() {
         match offer(state, index)? {
-            Offer::Candidate(candidate) => candidates.push(candidate),
+            Offer::Candidate(candidate) => candidates.push(*candidate),
             Offer::Skip => {}
             Offer::NotOffered { reason } => {
                 let asset = state.path_of(&state.plan.assets[index]);
@@ -201,9 +201,13 @@ struct Candidate {
 }
 
 /// What the pass decided about one asset.
+///
+/// The candidate is boxed because it carries a whole plan asset beside its
+/// pixels, which is far larger than the other variants; one indirection keeps an
+/// offer small.
 enum Offer {
     /// The asset is a candidate.
-    Candidate(Candidate),
+    Candidate(Box<Candidate>),
     /// The asset is not one the recorded rule offers a palette, and why.
     ///
     /// A raster asset that a recorded condition excludes says so in the journal, so
@@ -290,14 +294,14 @@ fn offer(state: &State<'_>, index: usize) -> Result<Offer, OptimizeError> {
     staged.key = digest_bytes(&candidate);
     staged.format = MapAssetFormat::Png;
     staged.raster = Some(candidate.clone());
-    Ok(Offer::Candidate(Candidate {
+    Ok(Offer::Candidate(Box::new(Candidate {
         index,
         path: format!("{}/candidate-{}.png", state.asset_dir, asset.key),
         asset: staged,
         pixels: quantized,
         bytes: candidate.len() as u64,
         previous_bytes,
-    }))
+    })))
 }
 
 /// Applies one accepted candidate to the plan.

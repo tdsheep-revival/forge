@@ -58,7 +58,7 @@
 //! Every asset is content-addressed by its own markup, so two equal drawings
 //! are one texture and a rebuild that changes nothing produces no new key. A
 //! shape's asset is its own SVG document at the plan's raster scale; a baked
-//! group's asset is the flattener's body at [`BAKED_RASTER_SCALE`], ready for
+//! group's asset is the composer's body at [`BAKED_RASTER_SCALE`], ready for
 //! the delivery's rasteriser, because the engine's SVG importer implements
 //! neither filters nor clip paths nor blend modes.
 
@@ -68,16 +68,18 @@ use std::rc::Rc;
 use framewright::core::color::ColorTransform;
 use framewright::core::geometry::{Matrix, Rect};
 use framewright::core::ids::{CharacterId, Depth};
+use framewright::render::svg::number;
 use framewright::render::{SvgOptions, effects};
-use framewright::shape::Shape;
+use framewright::shape::{DrawPath, Shape};
 use framewright::source::{BlendMode, Definition, Document, Error, Filter};
 use framewright::timeline::clock::Time;
+use framewright::timeline::compose::Composer;
 use framewright::timeline::placement::Instance;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::bounds;
-use super::flat::{self, Entry, Flattener};
+use super::flat::{Drawing, MapComposer, MapPolicy};
 use crate::wire;
 
 /// Z value of the background layer.
@@ -201,6 +203,31 @@ impl MapAssetFormat {
     }
 }
 
+/// The geometry one shape's own document draws.
+///
+/// This is what the compiler held all along: the ordered drawing paths its
+/// markup was written from, and the markup each of them became, in the same
+/// order. Every coordinate is in the markup's own user space, so a pass can ask
+/// what the artwork draws — whether one path is a closed solid contour, whether
+/// the document paints in one color — without reading the document back.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AssetGeometry {
+    /// The rectangle the document draws, in the markup's own user space.
+    ///
+    /// This is the shape's own bounds. The view box the document declares is
+    /// this rectangle with a non-degenerate extent, so a document rebuilt from
+    /// the geometry declares the same view box again.
+    pub view: Rect,
+    /// The `<defs>` element the document holds, empty when it holds none.
+    pub defs: String,
+    /// One rendered `<path>` element per [`Self::paths`] entry, in the same
+    /// order. A path that draws nothing renders as an empty string, so the two
+    /// lists stay index-aligned.
+    pub elements: Vec<String>,
+    /// The ordered drawing paths the elements were rendered from.
+    pub paths: Vec<DrawPath>,
+}
+
 /// One texture the plan's nodes draw.
 ///
 /// An asset is either markup or stored pixels. `svg` always holds the markup the
@@ -224,6 +251,17 @@ pub struct MapAsset {
     pub key: String,
     /// The markup the artwork was drawn from.
     pub svg: String,
+    /// The shape's own geometry, when the markup is one shape's own document.
+    ///
+    /// The compiler already holds the paths its markup was written from, so a
+    /// pass that needs to know what the artwork draws reads them here instead of
+    /// parsing the markup back. This is `Some` exactly when `svg` is a document
+    /// built from one shape's drawing paths — the shape's own document, a run of
+    /// it a split staged, or such a document rewritten in place — and `None`
+    /// otherwise: a baked effect's body carries clip paths, filters and blend
+    /// groups the engine's importer does not implement in parts, a tile was cut
+    /// out of a texture, and a coverage plane's pixels are not the artwork.
+    pub geometry: Option<AssetGeometry>,
     /// Whether this asset is published once for the whole corpus.
     ///
     /// Two maps that draw byte-identical artwork would otherwise each deliver
@@ -721,8 +759,8 @@ struct Compiler<'a> {
     file: &'a str,
     /// Digest of the input's bytes.
     sha256: String,
-    /// The flattener, which owns the document's static analysis and the bakes.
-    flattener: Flattener<'a>,
+    /// The composer, which owns the document's static analysis and the bakes.
+    composer: MapComposer<'a>,
     /// The authored clip rectangle, when the source records one.
     source_clip: Option<Rect>,
     /// Scene nodes, in creation order.
@@ -739,8 +777,8 @@ struct Compiler<'a> {
     guide_frames: BTreeMap<CharacterId, bounds::Frames>,
     /// Projection of each character at the matrix it was asked about.
     projections: BTreeMap<(CharacterId, [u32; 6], bool), Projected>,
-    /// Asset of each flat symbol the bakes produced.
-    flat_assets: BTreeMap<String, Option<usize>>,
+    /// Asset of each composer symbol the bakes produced, by symbol index.
+    flat_assets: BTreeMap<usize, Option<usize>>,
     /// Readable structure per character.
     definitions: BTreeMap<String, PlanDefinition>,
     /// Diagnostics a reader must see.
@@ -775,7 +813,7 @@ impl<'a> Compiler<'a> {
             keys,
             file,
             sha256,
-            flattener: Flattener::new(document),
+            composer: Composer::new(document, MapPolicy::new(document)),
             source_clip: None,
             nodes: Vec::new(),
             layers: BTreeMap::new(),
@@ -877,7 +915,7 @@ impl<'a> Compiler<'a> {
                 visit.source_path
             )));
         }
-        if self.flattener.is_text_only(character)? {
+        if self.composer.is_text_only(character)? {
             self.omitted_text += 1;
             return Ok(());
         }
@@ -971,7 +1009,7 @@ impl<'a> Compiler<'a> {
         let asset = if visit.filters.is_empty() {
             self.shape_asset(character, &dropped)?
         } else {
-            let symbol = self.flattener.static_asset(character, visit.filters)?;
+            let symbol = self.composer.static_symbol(character, visit.filters)?;
             self.register_flat_assets()?;
             self.flat_assets.get(&symbol).copied().flatten()
         };
@@ -1017,7 +1055,7 @@ impl<'a> Compiler<'a> {
                     return Ok(());
                 }
                 let count = match self.document.timeline(character) {
-                    Some(_) => self.flattener.frames(character)?.len(),
+                    Some(_) => self.composer.frames(character)?.len(),
                     None => 1,
                 };
                 Rc::new(vec![Vec::new(); count])
@@ -1047,7 +1085,7 @@ impl<'a> Compiler<'a> {
         if variants {
             let spec = TimelineSpec {
                 sequence: frame_sequence(&frames, &distinct),
-                fps: self.flattener.rate().as_f64(),
+                fps: self.document.header.frame_rate.as_f64(),
                 instance_key: visit.instance_path.to_string(),
             };
             self.node_mut(holder).timeline = Some(spec);
@@ -1104,7 +1142,7 @@ impl<'a> Compiler<'a> {
         stack: &mut Vec<CharacterId>,
     ) -> Result<(), MapError> {
         let child_path = format!("{path}/{}", instance.depth);
-        if self.flattener.is_text_only(instance.character)? {
+        if self.composer.is_text_only(instance.character)? {
             self.omitted_text += 1;
             return Ok(());
         }
@@ -1194,30 +1232,35 @@ impl<'a> Compiler<'a> {
     ) -> Result<(), MapError> {
         let labels = self.labels(character);
         let readable = self.readable_frames(frames)?;
-        let rate = self.flattener.rate();
+        let rate = self.document.header.frame_rate;
         let sample_count = self.effect_period(character)?;
-        let mut sampled: Vec<Vec<Entry>> = Vec::new();
+        let mut sampled: Vec<Vec<Drawing>> = Vec::new();
         let mut sequence: Vec<usize> = Vec::new();
         let mut states: BTreeMap<String, usize> = BTreeMap::new();
         for tick in 0..sample_count {
             let elapsed = Time::from_frames(tick, rate)?;
-            let mut entries = self.flattener.flatten_pose(character, elapsed)?;
-            if !visit.filters.is_empty() && !entries.is_empty() {
-                let symbol = self.flattener.bake_visual_group(&entries, visit.filters)?;
-                entries = vec![Entry {
-                    path: visit.source_path.to_string(),
+            let entries = self.composer.flatten_pose(character, elapsed)?;
+            // A filter around the subtree bakes the whole pose into one group
+            // named after the placement it was reached through; otherwise each
+            // drawing keeps the path its own road names.
+            let drawings: Vec<Drawing> = if !visit.filters.is_empty() && !entries.is_empty() {
+                let symbol = self.composer.bake_visual_group(&entries, visit.filters)?;
+                vec![Drawing {
                     symbol,
                     matrix: Matrix::IDENTITY,
                     color: None,
-                }];
-            }
-            let state = visual_state(&entries);
+                    label: visit.source_path.to_string(),
+                }]
+            } else {
+                entries.iter().map(Drawing::of).collect()
+            };
+            let state = visual_state(&drawings);
             let index = match states.get(&state) {
                 Some(index) => *index,
                 None => {
                     let index = sampled.len();
                     states.insert(state, index);
-                    sampled.push(entries);
+                    sampled.push(drawings);
                     index
                 }
             };
@@ -1252,18 +1295,18 @@ impl<'a> Compiler<'a> {
                 node.frame_variant = Some(state);
                 node.visible = state == 0;
             })?;
-            for entry in entries {
-                let Some(asset) = self.flat_assets.get(&entry.symbol).copied().flatten() else {
+            for drawing in entries {
+                let Some(asset) = self.flat_assets.get(&drawing.symbol).copied().flatten() else {
                     // A symbol that draws nothing contributes no node.
                     continue;
                 };
                 let bounds = self.assets[asset].bounds;
-                self.extend(visit.world.multiply(entry.matrix).transform_rect(bounds));
-                let color = effects::compose(visit.color.as_ref(), entry.color.as_ref());
-                let label = entry.path.clone();
-                let source_path = entry.path.clone();
+                self.extend(visit.world.multiply(drawing.matrix).transform_rect(bounds));
+                let color = effects::compose(visit.color.as_ref(), drawing.color.as_ref());
+                let label = drawing.label.clone();
+                let source_path = drawing.label.clone();
                 let entity = visit.entity.to_string();
-                let matrix = entry.matrix;
+                let matrix = drawing.matrix;
                 self.add_node(frame_node, &label, matrix, |node| {
                     node.asset = Some(asset);
                     node.color = color;
@@ -1297,7 +1340,7 @@ impl<'a> Compiler<'a> {
             ) {
                 continue;
             }
-            let frames = self.flattener.frames(current)?;
+            let frames = self.composer.frames(current)?;
             if frames.len() > 1 {
                 periods.push(frames.len() as u64);
             }
@@ -1330,7 +1373,7 @@ impl<'a> Compiler<'a> {
     /// is the one that has to be baked. Text is skipped: it is omitted anyway.
     fn has_direct_mask_or_blend(&mut self, frames: &[Vec<Instance>]) -> Result<bool, MapError> {
         for instance in frames.iter().flatten() {
-            if self.flattener.is_text_only(instance.character)? {
+            if self.composer.is_text_only(instance.character)? {
                 continue;
             }
             if instance.clip_depth.is_some()
@@ -1386,7 +1429,7 @@ impl<'a> Compiler<'a> {
         let shape = match definition {
             Definition::Shape(shape) => shape,
             Definition::Sprite(_) => {
-                let frames = self.flattener.frames(character)?;
+                let frames = self.composer.frames(character)?;
                 let mut projected = Vec::with_capacity(frames.len());
                 let mut changed = false;
                 ancestry.push(character);
@@ -1485,11 +1528,28 @@ impl<'a> Compiler<'a> {
             }
         };
         let rendered = shape.to_svg(SvgOptions::default())?;
+        // The geometry is retained beside the markup it was rendered to: the
+        // paths stay in the markup's own user space, so a pass reads them
+        // instead of parsing the document back.
+        let view = shape.bounds;
         let asset = if rendered.body.is_empty() {
             None
         } else {
-            let svg = shape_document(&rendered.body, shape.bounds, RASTER_SCALE);
-            Some(self.asset(svg, shape.bounds, RASTER_SCALE, MapAssetFormat::Svg, None))
+            let svg = shape_document(&rendered.body, view, RASTER_SCALE);
+            let geometry = AssetGeometry {
+                view,
+                defs: rendered.defs,
+                elements: rendered.elements,
+                paths: shape.paths,
+            };
+            Some(self.asset(
+                svg,
+                view,
+                RASTER_SCALE,
+                MapAssetFormat::Svg,
+                None,
+                Some(geometry),
+            ))
         };
         self.shape_assets.insert(key, asset);
         Ok(asset)
@@ -1497,15 +1557,16 @@ impl<'a> Compiler<'a> {
 
     /// Registers the assets of every flat symbol that has none yet.
     fn register_flat_assets(&mut self) -> Result<(), MapError> {
-        let pending: Vec<String> = self
-            .flattener
+        let pending: Vec<usize> = self
+            .composer
             .symbols()
             .iter()
-            .map(|symbol| symbol.key.clone())
-            .filter(|key| !self.flat_assets.contains_key(key))
+            .enumerate()
+            .filter(|(index, _)| !self.flat_assets.contains_key(index))
+            .map(|(index, _)| index)
             .collect();
-        for key in pending {
-            let Some(symbol) = self.flattener.symbol(&key) else {
+        for index in pending {
+            let Some(symbol) = self.composer.symbol(index).cloned() else {
                 continue;
             };
             let (kind, character) = (symbol.kind, symbol.character);
@@ -1516,12 +1577,12 @@ impl<'a> Compiler<'a> {
                 )
             {
                 // A static shape is delivered as its own SVG document, not as
-                // the atlas body the flattener built for it.
+                // the atlas body the composer built for it.
                 let asset = self.shape_asset(character, &[])?;
-                self.flat_assets.insert(key, asset);
+                self.flat_assets.insert(index, asset);
                 continue;
             }
-            let (body, bounds) = (symbol.body.clone(), symbol.bounds);
+            let (body, bounds) = (symbol.body, symbol.bounds);
             let scale = if kind.is_bake() {
                 BAKED_RASTER_SCALE
             } else {
@@ -1534,13 +1595,20 @@ impl<'a> Compiler<'a> {
             };
             let effect_kind = kind.is_bake().then(|| kind.name().to_string());
             let svg = symbol_document(&body, bounds, scale);
-            let asset = self.asset(svg, bounds, scale, format, effect_kind);
-            self.flat_assets.insert(key, Some(asset));
+            // A baked body carries the clip paths, filters and blend groups the
+            // engine's importer does not implement, so it stays opaque: there is
+            // no shape geometry to retain beside it.
+            let asset = self.asset(svg, bounds, scale, format, effect_kind, None);
+            self.flat_assets.insert(index, Some(asset));
         }
         Ok(())
     }
 
     /// Registers one asset by the digest of its own markup.
+    ///
+    /// `geometry` is the shape geometry the markup was rendered from, when the
+    /// caller held any; the asset keeps it so a later pass reads the paths
+    /// instead of parsing the markup back.
     fn asset(
         &mut self,
         svg: String,
@@ -1548,6 +1616,7 @@ impl<'a> Compiler<'a> {
         raster_scale: f64,
         format: MapAssetFormat,
         effect_kind: Option<String>,
+        geometry: Option<AssetGeometry>,
     ) -> usize {
         let key = digest(&svg);
         if let Some(index) = self.assets_by_key.get(&key) {
@@ -1559,6 +1628,7 @@ impl<'a> Compiler<'a> {
             shared: false,
             key,
             svg,
+            geometry,
             raster: None,
             bounds,
             raster_scale,
@@ -1650,7 +1720,7 @@ impl<'a> Compiler<'a> {
         for frame in frames {
             let mut placements = Vec::new();
             for instance in frame {
-                if self.flattener.is_text_only(instance.character)? {
+                if self.composer.is_text_only(instance.character)? {
                     continue;
                 }
                 placements.push(readable_placement(instance));
@@ -1817,7 +1887,7 @@ fn frame_sequence(frames: &[Vec<Instance>], distinct: &[usize]) -> Vec<usize> {
 /// The state is what a runtime tick draws: the symbols, their transforms and
 /// their colors. The source path of a drawing is deliberately left out, so two
 /// equal poses at different positions collapse into one state.
-fn visual_state(entries: &[Entry]) -> String {
+fn visual_state(entries: &[Drawing]) -> String {
     entries
         .iter()
         .map(|entry| {
@@ -1847,22 +1917,41 @@ fn readable_placement(instance: &Instance) -> DefinitionPlacement {
     }
 }
 
-/// Wraps a shape's body in the standalone SVG document an asset holds.
+/// Writes the `<svg>` header of a shape's own document.
 ///
-/// The view box keeps the shape's own origin, so the delivered texture draws
-/// the artwork where the source placed it inside its own bounding box.
-fn shape_document(body: &str, bounds: Rect, scale: f64) -> String {
-    let view = view_box(bounds);
+/// The view box keeps the shape's own origin, so the delivered texture draws the
+/// artwork where the source placed it inside its own bounding box, and the
+/// declared size is the drawn extent at `scale`. The extent is clamped to
+/// [`MINIMUM_VIEW`] here, where the header is written, so a reader that rebuilds
+/// the header from the retained geometry writes exactly these bytes.
+pub(crate) fn shape_header(view: Rect, scale: f64) -> String {
+    let [x, y, width, height] = declared_view(view);
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" \
-         viewBox=\"{} {} {} {}\">{body}</svg>\n",
-        flat::number((f64::from(view.2) * scale) as f32),
-        flat::number((f64::from(view.3) * scale) as f32),
-        flat::number(view.0),
-        flat::number(view.1),
-        flat::number(view.2),
-        flat::number(view.3),
+         viewBox=\"{} {} {} {}\">",
+        number((f64::from(width) * scale) as f32),
+        number((f64::from(height) * scale) as f32),
+        number(x),
+        number(y),
+        number(width),
+        number(height),
     )
+}
+
+/// Returns the view box a shape's own document declares: its origin and its
+/// extent, with a non-degenerate extent.
+pub(crate) fn declared_view(view: Rect) -> [f32; 4] {
+    [
+        view.x_min,
+        view.y_min,
+        view.width().max(MINIMUM_VIEW),
+        view.height().max(MINIMUM_VIEW),
+    ]
+}
+
+/// Wraps a shape's body in the standalone SVG document an asset holds.
+fn shape_document(body: &str, bounds: Rect, scale: f64) -> String {
+    format!("{}{body}</svg>\n", shape_header(bounds, scale))
 }
 
 /// Wraps a baked body in the standalone SVG document an asset holds.
@@ -1870,24 +1959,14 @@ fn shape_document(body: &str, bounds: Rect, scale: f64) -> String {
 /// A baked body is already translated to its own origin, so its view box starts
 /// there and the delivery can rasterise it directly.
 fn symbol_document(body: &str, bounds: Rect, scale: f64) -> String {
-    let view = view_box(bounds);
+    let [_, _, width, height] = declared_view(bounds);
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" \
          viewBox=\"0 0 {} {}\">{body}</svg>\n",
-        flat::number((f64::from(view.2) * scale) as f32),
-        flat::number((f64::from(view.3) * scale) as f32),
-        flat::number(view.2),
-        flat::number(view.3),
-    )
-}
-
-/// Returns a rectangle's origin and its non-degenerate extent.
-fn view_box(bounds: Rect) -> (f32, f32, f32, f32) {
-    (
-        bounds.x_min,
-        bounds.y_min,
-        bounds.width().max(MINIMUM_VIEW),
-        bounds.height().max(MINIMUM_VIEW),
+        number((f64::from(width) * scale) as f32),
+        number((f64::from(height) * scale) as f32),
+        number(width),
+        number(height),
     )
 }
 
@@ -1916,8 +1995,10 @@ fn least_common_multiple(left: u64, right: u64) -> Option<u64> {
 ///
 /// The size passes rewrite an asset's markup, or store pixels in its place, and
 /// rebuild its key with this function, so an optimized asset is addressed
-/// exactly like a compiled one.
-pub(crate) fn digest(svg: &str) -> String {
+/// exactly like a compiled one. A consumer that has to check an asset's identity
+/// — a test pinning a key, a record checking a delivered file — computes it the
+/// same way.
+pub fn digest(svg: &str) -> String {
     digest_bytes(svg.as_bytes())
 }
 

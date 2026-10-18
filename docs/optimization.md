@@ -76,6 +76,13 @@ Size chain, in order:
 | `08-format` | stores an eligible PNG as lossless WebP when it is smaller |
 | `09-runtime-metadata` | writes the metadata the delivered scene needs |
 
+`03-geometry`, `04-resolution` and `06-coverage` read the drawing paths the
+compiler retains beside every document it writes from them, so each rule is
+stated about the artwork itself rather than about markup a pass has to parse
+back. A document the compiler did not build from one shape's paths — a baked
+effect, a tile, a coverage plane, stored pixels — carries none, and the passes
+leave it alone.
+
 Refinement chain: `01-materials`, `02-error-resolution`, `03-tiles`,
 `04-gpu-compression`, `05-atlas`, `06-source-formats`. `03-tiles` replaces large
 artwork with occupied tile regions plus native solid geometry (region budgets 16

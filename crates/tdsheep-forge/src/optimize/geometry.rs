@@ -12,15 +12,18 @@
 //!
 //! # What is analyzed
 //!
-//! The analysis is structural and reads only the documents this pipeline writes:
-//! an `<svg>` header, an optional `<defs>` of gradient definitions, and a flat
-//! list of `<path>` elements, in paint order. A group, a filter, a clip path, a
-//! mask, an inline style, a group opacity, a `transform` or a drawing primitive
-//! that is not a `path` makes a document unanalyzable, and a document this pass
-//! cannot prove safe is refused rather than guessed at — it is never rewritten.
-//! A symbol a color filter reaches is refused for the same reason: its artwork
-//! travels through the filter path, and a group of several leaves would introduce
-//! a compositing target that path measured without.
+//! The analysis reads the shape's own drawing paths, which the compiler retains
+//! beside every document it writes from them: the ordered [`DrawPath`]s of an
+//! asset's [`AssetGeometry`] and the markup each of them became, in paint order.
+//! Nothing is parsed back out of a document, so there is no markup this pass can
+//! misread — what it proves safe is proved about the paths themselves. A
+//! document the compiler did not build from one shape's paths carries no
+//! geometry and is left alone, which is also what keeps a baked effect opaque: a
+//! bake's body is exactly the markup whose features — clip paths, filters, blend
+//! groups — this pass must never take apart. A symbol a color filter reaches is
+//! refused for the same reason: its artwork travels through the filter path, and
+//! a group of several leaves would introduce a compositing target that path
+//! measured without.
 //!
 //! # What a part is
 //!
@@ -30,10 +33,10 @@
 //! at least [`MINIMUM_POLYGON_SHARE`] of the document's own view box — of filled
 //! area, and between [`MINIMUM_POLYGON_POINTS`] and [`MAXIMUM_POLYGON_POINTS`]
 //! points after its quadratics are flattened, with no self-intersection. A
-//! contour with more than one `M`, an unsupported command or a hole is not a
-//! polygon candidate: this pass never invents hole topology. Every other path
-//! stays *raster*, and a run of consecutive raster paths becomes one raster part,
-//! so the paint order of the source survives the split unchanged.
+//! contour that moves twice, carries a cubic, or draws a hole is not a polygon
+//! candidate: this pass never invents hole topology. Every other path stays
+//! *raster*, and a run of consecutive raster paths becomes one raster part, so
+//! the paint order of the source survives the split unchanged.
 //!
 //! A geometry part's quadratics are flattened with a deviation of
 //! [`CURVE_TOLERANCE`] plan units and at most [`MAXIMUM_CURVE_SEGMENTS`] segments
@@ -87,16 +90,19 @@
 //! anything is staged, like a missing rasteriser or raster parts over
 //! [`MAXIMUM_DETAIL_AREA`], which are reported as refusals with the numbers and
 //! the reason they were refused for. A document that was never a candidate — a
-//! symbol drawn in another layer, a symbol an authored timeline plays, a document
-//! whose markup the analysis cannot prove safe — is left alone, and only the
-//! refusals a recorded policy made are written to the journal, so a reader can
-//! tell "not this kind of artwork" from "this kind of artwork, refused for this
-//! reason".
+//! symbol drawn in another layer, a symbol an authored timeline plays, artwork
+//! that retains no geometry — is left alone, and only the refusals a recorded
+//! policy made are written to the journal, so a reader can tell "not this kind
+//! of artwork" from "this kind of artwork, refused for this reason".
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
+use framewright::core::color::Color;
+use framewright::core::geometry::Rect;
+use framewright::render::svg::number;
+use framewright::shape::{Command, DrawPath, FillStyle};
 use image::RgbaImage;
 
 use super::measure::{self, ImageError, MeasuredAsset};
@@ -104,9 +110,11 @@ use super::pipeline::{AssetFacts, BarrierEntry, Change, Outcome, State, Step, re
 use super::{
     CURVE_TOLERANCE, MAXIMUM_CURVE_SEGMENTS, MAXIMUM_DETAIL_AREA, MAXIMUM_GEOMETRY_PARTS,
     MAXIMUM_POLYGON_COMMANDS, MAXIMUM_POLYGON_POINTS, MINIMUM_POLYGON_AREA, MINIMUM_POLYGON_POINTS,
-    MINIMUM_POLYGON_SHARE, OptimizeError, REDUCED_LAYERS, svg_header,
+    MINIMUM_POLYGON_SHARE, OptimizeError, REDUCED_LAYERS,
 };
-use crate::compile::map::{MapAsset, MapAssetFormat, PlanPart, digest};
+use crate::compile::map::{
+    AssetGeometry, MapAsset, MapAssetFormat, PlanPart, declared_view, digest, shape_header,
+};
 use crate::export::run_supervised;
 
 /// The prefix of the documents this pass stages for its own measurements.
@@ -117,28 +125,6 @@ const DETAIL_PADDING: u32 = 2;
 
 /// The deadline one part is rasterized within.
 const RASTERISE_DEADLINE: Duration = Duration::from_secs(120);
-
-/// The attributes a generated `<path>` element may carry.
-///
-/// Anything else is refused, because an attribute this pass does not know could
-/// be a filter, a clip path, a mask or an inline style under another name, and
-/// those are exactly the markup it must not analyze.
-const PATH_ATTRIBUTES: [&str; 11] = [
-    "d",
-    "fill",
-    "fill-opacity",
-    "fill-rule",
-    "stroke",
-    "stroke-linecap",
-    "stroke-linejoin",
-    "stroke-miterlimit",
-    "stroke-opacity",
-    "stroke-width",
-    "vector-effect",
-];
-
-/// The elements a generated `<defs>` element may hold.
-const DEFINITION_ELEMENTS: [&str; 3] = ["linearGradient", "radialGradient", "stop"];
 
 /// Splits the artwork of every eligible background symbol into its parts.
 pub(super) fn split<'s>(state: &mut State<'s>) -> Result<Step<'s>, OptimizeError> {
@@ -268,10 +254,12 @@ fn candidate(state: &State<'_>, index: usize) -> Result<Offer, OptimizeError> {
     if asset.format != MapAssetFormat::Svg {
         return Ok(Offer::Skip);
     }
-    let Some(header) = svg_header(&asset.svg) else {
+    // Only a document the compiler built from one shape's own paths has geometry
+    // to take apart; a bake, a tile, a coverage plane and stored pixels do not.
+    let Some(geometry) = &asset.geometry else {
         return Ok(Offer::Skip);
     };
-    let Some(parts) = document_parts(&asset.svg) else {
+    let Some(parts) = geometry_parts(geometry, asset.raster_scale) else {
         return Ok(Offer::Skip);
     };
     if parts.details() > 0 {
@@ -286,10 +274,10 @@ fn candidate(state: &State<'_>, index: usize) -> Result<Offer, OptimizeError> {
         let original = u64::from(measured.width) * u64::from(measured.height);
         let mut area = 0_u64;
         for (position, part) in parts.parts.iter().enumerate() {
-            let Part::Raster { body } = part else {
+            if !matches!(part, Part::Raster { .. }) {
                 continue;
-            };
-            let markup = parts.document(body);
+            }
+            let markup = parts.document(&part.body());
             let name = format!("{}-{position}", asset.key);
             area += covered_area(&rasterize(&resvg, &markup, &name)?, DETAIL_PADDING);
         }
@@ -304,8 +292,8 @@ fn candidate(state: &State<'_>, index: usize) -> Result<Offer, OptimizeError> {
         key: asset.key.clone(),
         max_scale: state.facts_of(&path).map_or(0.0, |facts| facts.max_scale),
         shift: [
-            f64::from(asset.bounds.x_min) - f64::from(header.view[0]),
-            f64::from(asset.bounds.y_min) - f64::from(header.view[1]),
+            f64::from(asset.bounds.x_min) - f64::from(geometry.view.x_min),
+            f64::from(asset.bounds.y_min) - f64::from(geometry.view.y_min),
         ],
         parts,
     }))
@@ -329,6 +317,9 @@ fn candidate_entries(
         let mut assembly = source.clone();
         assembly.key = digest(&markup);
         assembly.svg = markup;
+        // The assembly is a document this pass synthesized out of several parts,
+        // not one shape's own document, so it carries no retained geometry.
+        assembly.geometry = None;
         assembly.raster = None;
         entries.push(BarrierEntry::at(
             &assembly,
@@ -340,12 +331,12 @@ fn candidate_entries(
         ));
         slots.push(Slot::Assembly(position));
         for (part, value) in candidate.parts.parts.iter().enumerate() {
-            let Part::Raster { body } = value else {
+            if !matches!(value, Part::Raster { .. }) {
                 continue;
-            };
+            }
             entries.push(BarrierEntry::of(
                 state,
-                &candidate.raster_asset(source, body),
+                &candidate.raster_asset(source, part),
             ));
             slots.push(Slot::Raster {
                 candidate: position,
@@ -371,10 +362,7 @@ fn candidate_measurements(
             Slot::Assembly(position) => result[position].assembly = Some(measurement),
             Slot::Raster { candidate, part } => {
                 let source = &state.plan.assets[candidates[candidate].index];
-                let Part::Raster { body } = &candidates[candidate].parts.parts[part] else {
-                    continue;
-                };
-                let asset = candidates[candidate].raster_asset(source, body);
+                let asset = candidates[candidate].raster_asset(source, part);
                 result[candidate].rasters.push((part, asset, measurement));
             }
         }
@@ -537,14 +525,19 @@ impl Candidate {
     }
 
     /// Returns the asset one raster part is delivered as.
-    fn raster_asset(&self, source: &MapAsset, body: &str) -> MapAsset {
-        let markup = self.parts.document(body);
+    ///
+    /// The part's own elements are its document, and the geometry they were cut
+    /// from travels with it, so a pass that runs after this one reads the same
+    /// typed paths instead of parsing the staged markup back.
+    fn raster_asset(&self, source: &MapAsset, part: usize) -> MapAsset {
+        let markup = self.parts.document(&self.parts.parts[part].body());
         let mut asset = source.clone();
         asset.key = digest(&markup);
         asset.svg = markup;
         // A part is delivered as markup the rasteriser reads, not as stored
         // pixels: the part's own document is what the engine measures.
         asset.raster = None;
+        asset.geometry = self.parts.parts[part].geometry(self.parts.view, &self.parts.defs);
         asset
     }
 
@@ -555,13 +548,7 @@ impl Candidate {
     /// order, with the raster parts written verbatim. Importing it is what
     /// measures the candidate.
     fn assembly(&self) -> String {
-        let mut body = String::new();
-        for part in &self.parts.parts {
-            match part {
-                Part::Polygon { points, color } => body.push_str(&polygon_element(points, *color)),
-                Part::Raster { body: paths } => body.push_str(paths),
-            }
-        }
+        let body: String = self.parts.parts.iter().map(Part::body).collect();
         self.parts.document(&body)
     }
 
@@ -612,8 +599,10 @@ enum Slot {
 /// One generated document, split into the ordered parts a scene can draw.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parts {
-    /// The `<svg>` header element, with its brackets.
-    pub header: String,
+    /// The rectangle the document's view box declares.
+    view: Rect,
+    /// The scale the document declares, in pixels per unit.
+    scale: f64,
     /// The `<defs>` element, empty when the document has none.
     pub defs: String,
     /// The parts, in paint order.
@@ -631,10 +620,17 @@ impl Parts {
 
     /// Returns a document in the same form as the one these parts came from.
     ///
-    /// The header and the definitions are the document's own, so a body written
-    /// here draws at exactly the place and pixel size its paths describe.
+    /// The header and the definitions are the document's own — the header is
+    /// rebuilt from the same view box and scale the shape's own document was
+    /// written with — so a body written here draws at exactly the place and
+    /// pixel size its paths describe.
     pub fn document(&self, body: &str) -> String {
-        format!("{}{}{}</svg>\n", self.header, self.defs, body)
+        format!(
+            "{}{}{}</svg>\n",
+            shape_header(self.view, self.scale),
+            self.defs,
+            body
+        )
     }
 }
 
@@ -650,279 +646,147 @@ pub enum Part {
     },
     /// A run of paths that keeps its own texture.
     Raster {
-        /// The `<path>` elements of the run, verbatim, in paint order.
-        body: String,
+        /// The run's `<path>` elements, verbatim, in paint order.
+        elements: Vec<String>,
+        /// The run's drawing paths, in the same order.
+        paths: Vec<DrawPath>,
     },
 }
 
-/// Splits one generated document into the ordered parts a scene can draw.
+impl Part {
+    /// Returns the markup body of one part.
+    ///
+    /// A polygon is measured as the outline it draws; a raster run is exactly the
+    /// elements the source wrote, verbatim.
+    fn body(&self) -> String {
+        match self {
+            Self::Polygon { points, color } => polygon_element(points, *color),
+            Self::Raster { elements, .. } => elements.concat(),
+        }
+    }
+
+    /// Returns the geometry one raster part holds, when it is a raster part.
+    ///
+    /// The run's own paths travel with the run, so a later pass reads the same
+    /// geometry this one did rather than parsing the staged markup back.
+    fn geometry(&self, view: Rect, defs: &str) -> Option<AssetGeometry> {
+        match self {
+            Self::Polygon { .. } => None,
+            Self::Raster { elements, paths } => Some(AssetGeometry {
+                view,
+                defs: defs.to_string(),
+                elements: elements.clone(),
+                paths: paths.clone(),
+            }),
+        }
+    }
+}
+
+/// Splits one asset's retained geometry into the ordered parts a scene can draw.
 ///
-/// Only the documents this pipeline writes are understood, and only a document
-/// with at least one geometry part and no more than [`MAXIMUM_GEOMETRY_PARTS`]
-/// parts is returned at all. Everything else — a group, a filter, a clip path, a
-/// mask, an inline style, an opacity, a transform, an unsupported primitive, a
-/// document whose outline cannot be proven to be one closed simple contour — is
-/// refused by returning nothing, so a caller never rewrites markup this function
-/// did not prove safe.
-pub fn document_parts(svg: &str) -> Option<Parts> {
-    let view = svg_header(svg)?;
-    let (header, defs, paths) = analyze(svg)?;
-    let area = f64::from(view.view[2]) * f64::from(view.view[3]);
+/// The rules are read off the typed model, so nothing is parsed and nothing is
+/// guessed: every path is either one closed solid contour this pass can prove is
+/// a simple polygon, or it stays raster and joins the run around it, which keeps
+/// the paint order of the source. A geometry that draws no polygon at all, or
+/// that would become more than [`MAXIMUM_GEOMETRY_PARTS`] parts, is refused by
+/// returning nothing, so a caller never rewrites artwork this function did not
+/// prove safe.
+pub fn geometry_parts(geometry: &AssetGeometry, scale: f64) -> Option<Parts> {
+    let [_, _, width, height] = declared_view(geometry.view);
+    let area = f64::from(width) * f64::from(height);
     let mut parts: Vec<Part> = Vec::new();
-    let mut raster = String::new();
+    let mut run: Vec<usize> = Vec::new();
     let mut polygons = 0_usize;
-    for path in &paths {
+    for (index, path) in geometry.paths.iter().enumerate() {
         match polygon_part(path, area) {
             Some((points, color)) => {
-                if !raster.is_empty() {
-                    parts.push(Part::Raster {
-                        body: std::mem::take(&mut raster),
-                    });
+                if !run.is_empty() {
+                    parts.push(raster_part(geometry, &mut run));
                 }
                 parts.push(Part::Polygon { points, color });
                 polygons += 1;
             }
-            None => raster.push_str(path.element),
+            // A path that draws nothing holds no markup and joins no run.
+            None if path.commands().is_empty() => {}
+            None => run.push(index),
         }
     }
-    if !raster.is_empty() {
-        parts.push(Part::Raster { body: raster });
+    if !run.is_empty() {
+        parts.push(raster_part(geometry, &mut run));
     }
     if polygons == 0 || parts.len() > MAXIMUM_GEOMETRY_PARTS {
         return None;
     }
     Some(Parts {
-        header,
-        defs,
+        view: geometry.view,
+        scale,
+        defs: geometry.defs.clone(),
         parts,
     })
 }
 
-/// Takes one generated document apart, refusing anything it cannot prove safe.
+/// Takes the paths of one run as one raster part.
 ///
-/// The header, the definitions and every `<path>` are returned verbatim, so a
-/// part can be rebuilt as its own document exactly as the source wrote it.
-fn analyze(svg: &str) -> Option<(String, String, Vec<PathElement<'_>>)> {
-    let header = super::header_element(svg)?;
-    let body = super::body_of(svg)?;
-    let mut defs = String::new();
-    let mut seen_defs = false;
-    let mut paths: Vec<PathElement<'_>> = Vec::new();
-    let mut closed = false;
-    let mut rest = body;
-    while !closed {
-        let trimmed = rest.trim_start();
-        if trimmed.is_empty() {
-            return None;
-        }
-        let element = element_at(trimmed)?;
-        rest = &trimmed[element.text.len()..];
-        match (element.tag, element.closing, element.empty) {
-            ("defs", false, false) => {
-                if seen_defs {
-                    return None;
-                }
-                seen_defs = true;
-                let end = rest.find("</defs>")?;
-                let inner = &rest[..end];
-                check_definitions(inner)?;
-                defs = format!("<defs>{inner}</defs>");
-                rest = &rest[end + "</defs>".len()..];
-            }
-            ("path", false, true) => paths.push(path_element(element)?),
-            ("svg", true, _) => closed = true,
-            _ => return None,
-        }
+/// The run is delivered as the elements the source wrote for it and keeps its
+/// paths beside them, so a delivered part is its own document exactly as the
+/// source wrote it and a later pass still reads typed geometry.
+fn raster_part(geometry: &AssetGeometry, run: &mut Vec<usize>) -> Part {
+    let indices = std::mem::take(run);
+    Part::Raster {
+        elements: indices
+            .iter()
+            .map(|index| geometry.elements[*index].clone())
+            .collect(),
+        paths: indices
+            .iter()
+            .map(|index| geometry.paths[*index].clone())
+            .collect(),
     }
-    if !rest.trim().is_empty() {
-        return None;
-    }
-    Some((header.to_string(), defs, paths))
 }
 
-/// One element of a document body.
-#[derive(Clone, Copy, Debug)]
-struct Element<'a> {
-    /// The element's own text, with its brackets.
-    text: &'a str,
-    /// The tag name, without a namespace prefix or a closing slash.
-    tag: &'a str,
-    /// The attributes, verbatim, without the tag name.
-    attributes: &'a str,
-    /// Whether the element closes itself.
-    empty: bool,
-    /// Whether the element is a closing tag.
-    closing: bool,
-}
-
-/// Reads the element that starts one piece of text.
-fn element_at(text: &str) -> Option<Element<'_>> {
-    let inner_start = text.strip_prefix('<')?;
-    let end = inner_start.find('>')?;
-    let whole = &text[..end + 2];
-    let mut inner = &inner_start[..end];
-    let closing = inner.starts_with('/');
-    if closing {
-        inner = &inner[1..];
-    }
-    let empty = inner.ends_with('/');
-    if empty {
-        inner = &inner[..inner.len() - 1];
-    }
-    let inner = inner.trim();
-    let name_end = inner.find(char::is_whitespace).unwrap_or(inner.len());
-    let tag = &inner[..name_end];
-    let name_is_a_tag = tag
-        .chars()
-        .all(|character| character.is_ascii_alphanumeric() || character == '_' || character == '-');
-    if tag.is_empty() || !name_is_a_tag {
-        return None;
-    }
-    Some(Element {
-        text: whole,
-        tag,
-        attributes: inner[name_end..].trim_start(),
-        empty,
-        closing,
-    })
-}
-
-/// Checks that one `<defs>` element holds only definitions this pass carries.
+/// Returns the polygon one filled contour draws, when it draws one.
 ///
-/// A definition is only ever copied into a part, never read, so what matters is
-/// that nothing in it is a drawing rule the analysis would have to understand: a
-/// filter, a clip path or a mask hidden inside `<defs>` is exactly that, and it
-/// is refused here as well as in the body.
-fn check_definitions(inner: &str) -> Option<()> {
-    let mut open = 0_usize;
-    let mut rest = inner;
-    while !rest.trim().is_empty() {
-        let trimmed = rest.trim_start();
-        let element = element_at(trimmed)?;
-        rest = &trimmed[element.text.len()..];
-        if !DEFINITION_ELEMENTS.contains(&element.tag) {
-            return None;
-        }
-        match (element.tag, element.closing, element.empty) {
-            ("stop", false, true) => {}
-            (_, false, false) => open += 1,
-            (_, true, false) => open = open.checked_sub(1)?,
-            _ => return None,
-        }
-    }
-    match open {
-        0 => Some(()),
-        _ => None,
-    }
-}
-
-/// One `<path>` element of one document, with the attributes this pass reads.
-struct PathElement<'a> {
-    /// The element's own text, with its brackets, kept verbatim.
-    element: &'a str,
-    /// The `d` attribute.
-    data: &'a str,
-    /// The `fill` attribute, empty when it is absent.
-    fill: &'a str,
-    /// The `fill-opacity` attribute.
-    fill_opacity: Option<f64>,
-    /// The `stroke` attribute, `none` when it is absent.
-    stroke: &'a str,
-}
-
-/// Reads one `<path>` element, refusing an attribute this pass does not know.
-fn path_element(element: Element<'_>) -> Option<PathElement<'_>> {
-    let mut data: Option<&str> = None;
-    let mut fill: Option<&str> = None;
-    let mut fill_opacity: Option<f64> = None;
-    let mut stroke: Option<&str> = None;
-    let mut rest = element.attributes;
-    while !rest.is_empty() {
-        let equal = rest.find('=')?;
-        let name = rest[..equal].trim_end();
-        if name.is_empty() || name.contains(char::is_whitespace) || !PATH_ATTRIBUTES.contains(&name)
-        {
-            return None;
-        }
-        let after = &rest[equal + 1..];
-        let quote = after.chars().next()?;
-        if quote != '"' {
-            return None;
-        }
-        let close = after[1..].find('"')? + 1;
-        let value = &after[1..close];
-        rest = after[close + 1..].trim_start();
-        match name {
-            "d" => data = Some(value),
-            "fill" => fill = Some(value),
-            "fill-opacity" => {
-                let opacity: f64 = value.parse().ok()?;
-                if !opacity.is_finite() {
-                    return None;
-                }
-                fill_opacity = Some(opacity);
-            }
-            "stroke" => stroke = Some(value),
-            _ => {}
-        }
-    }
-    Some(PathElement {
-        element: element.text,
-        data: data?,
-        fill: fill.unwrap_or_default(),
-        fill_opacity,
-        stroke: stroke.unwrap_or("none"),
-    })
-}
-
-/// Returns the polygon one path draws, when it draws one.
-///
-/// The outline must be exactly one closed contour — a single `M`, nothing after
-/// the closing `Z` — of moves, lines and quadratics. A cubic, an arc, a
-/// shorthand, a second subpath or a hole is refused: the scene triangulates a
-/// simple closed contour, and this pass never invents hole topology out of two
-/// subpaths.
-pub fn polygon(path: &str) -> Option<Vec<[f64; 2]>> {
-    let tokens = tokens(path)?;
-    match tokens.first() {
-        Some(Token::Command('M')) => {}
-        _ => return None,
-    }
+/// The outline must be exactly one contour — a single `MoveTo`, nothing before
+/// it — of moves, lines and quadratics. A fill contour is closed by definition,
+/// so the closing point the source wrote is one of the points. A cubic is
+/// refused rather than approximated, because the recorded rule flattens
+/// quadratics and nothing else, and a second `MoveTo` is a hole: the scene
+/// triangulates a simple closed contour, and this pass never invents hole
+/// topology out of two subpaths.
+pub fn polygon(commands: &[Command]) -> Option<Vec<[f64; 2]>> {
     let mut points: Vec<[f64; 2]> = Vec::new();
-    let mut closed = false;
-    let mut cursor = 0;
-    while cursor < tokens.len() {
-        let Token::Command(command) = tokens[cursor] else {
-            return None;
-        };
-        cursor += 1;
-        if closed {
-            return None;
-        }
-        match command {
-            'M' | 'L' => {
-                if command == 'M' && !points.is_empty() {
+    let mut moved = false;
+    for command in commands {
+        match *command {
+            Command::MoveTo(point) => {
+                if moved {
                     return None;
                 }
-                let x = number(*tokens.get(cursor)?)?;
-                let y = number(*tokens.get(cursor + 1)?)?;
-                cursor += 2;
-                points.push([x, y]);
+                moved = true;
+                points.push([f64::from(point.x), f64::from(point.y)]);
             }
-            'Q' => {
+            Command::LineTo(point) => {
+                if !moved {
+                    return None;
+                }
+                points.push([f64::from(point.x), f64::from(point.y)]);
+            }
+            Command::Quadratic { control, to } => {
+                if !moved {
+                    return None;
+                }
                 let [x0, y0] = *points.last()?;
-                let control_x = number(*tokens.get(cursor)?)?;
-                let control_y = number(*tokens.get(cursor + 1)?)?;
-                let x = number(*tokens.get(cursor + 2)?)?;
-                let y = number(*tokens.get(cursor + 3)?)?;
-                cursor += 4;
-                flatten_quadratic([x0, y0], [control_x, control_y], [x, y], &mut points)?;
+                flatten_quadratic(
+                    [x0, y0],
+                    [f64::from(control.x), f64::from(control.y)],
+                    [f64::from(to.x), f64::from(to.y)],
+                    &mut points,
+                )?;
             }
-            'Z' => closed = true,
-            _ => return None,
+            Command::Cubic { .. } => return None,
         }
     }
-    if !closed || points.len() < MINIMUM_POLYGON_POINTS {
+    if points.len() < MINIMUM_POLYGON_POINTS {
         return None;
     }
     points.dedup();
@@ -938,80 +802,95 @@ pub fn polygon(path: &str) -> Option<Vec<[f64; 2]>> {
     Some(points)
 }
 
-/// Returns the paths of one document that are one polygon, with its color.
-fn polygon_part(path: &PathElement<'_>, view_area: f64) -> Option<(Vec<[f64; 2]>, [f64; 4])> {
-    if path.stroke != "none" {
+/// Returns the polygon one drawing path draws, with its fill color.
+///
+/// A stroke is never native geometry, a gradient is not a solid color, and an
+/// outline has to cover enough of the document to be worth drawing as one.
+/// Everything else stays raster.
+fn polygon_part(path: &DrawPath, view_area: f64) -> Option<(Vec<[f64; 2]>, [f64; 4])> {
+    let DrawPath::Fill {
+        style: FillStyle::Solid(color),
+        commands,
+        ..
+    } = path
+    else {
+        return None;
+    };
+    // The recorded limit counts the command letters the markup carries, and a
+    // fill contour is implicitly closed, so the closing `Z` the writer adds is
+    // counted with the typed commands.
+    if commands.len() + 1 > MAXIMUM_POLYGON_COMMANDS {
         return None;
     }
-    let color = solid_color(path.fill, path.fill_opacity.unwrap_or(1.0))?;
-    let commands = path
-        .data
-        .chars()
-        .filter(|character| matches!(character, 'M' | 'L' | 'Q' | 'Z'))
-        .count();
-    if commands > MAXIMUM_POLYGON_COMMANDS {
-        return None;
-    }
-    let points = polygon(path.data)?;
+    let points = polygon(commands)?;
     let filled = polygon_area(&points);
     if filled < MINIMUM_POLYGON_AREA.max(view_area * MINIMUM_POLYGON_SHARE) {
         return None;
     }
-    Some((points, color))
+    Some((points, solid_color(*color)))
 }
 
 /// Returns the one color a document draws, when every path of it declares the
 /// same solid fill.
 ///
 /// This is the recorded rule behind `06-coverage`'s offer, and it is a rule about
-/// the document rather than about a rendering of it: every path has to declare a
-/// six-digit hex fill and no stroke, and all of them have to declare the same
-/// one. A document that paints with a gradient, names a color or references a
-/// definition is not drawn in one color, whatever one rendering of it looks like.
+/// the document rather than about a rendering of it: every path has to paint a
+/// solid fill and no stroke, and every one of them has to name the same color. A
+/// document that paints with a gradient is not drawn in one color, whatever one
+/// rendering of it looks like.
 ///
-/// The alpha is always one, because a path's own `fill-opacity` is part of the
-/// coverage a texture has rather than part of the color it is drawn in: a
-/// document of one color at several opacities is still one color.
-pub fn solid_fill(svg: &str) -> Option<[f64; 4]> {
-    let (_, _, paths) = analyze(svg)?;
-    if paths.is_empty() {
-        return None;
-    }
-    let mut found: Option<[f64; 4]> = None;
-    for path in &paths {
-        if path.stroke != "none" {
-            return None;
+/// The alpha is always one, because a path's own opacity is part of the coverage
+/// a texture has rather than part of the color it is drawn in: a document of one
+/// color at several opacities is still one color.
+pub fn solid_fill(geometry: &AssetGeometry) -> Option<[f64; 4]> {
+    let mut found: Option<[f64; 3]> = None;
+    for path in &geometry.paths {
+        // A path that draws nothing paints nothing and declares no color.
+        if path.commands().is_empty() {
+            continue;
         }
-        let fill = solid_color(path.fill, 1.0)?;
+        let DrawPath::Fill {
+            style: FillStyle::Solid(color),
+            ..
+        } = path
+        else {
+            return None;
+        };
+        let fill = channels(*color);
         match found {
             Some(current) if current != fill => return None,
             Some(_) => {}
             None => found = Some(fill),
         }
     }
-    found
+    found.map(|[r, g, b]| [r, g, b, 1.0])
 }
 
-/// Reads one solid fill color, refusing anything but a six-digit hex color.
+/// Returns the channels of one solid fill, as the markup's hex color writes them.
+fn channels(color: Color) -> [f64; 3] {
+    [
+        f64::from(color.r) / 255.0,
+        f64::from(color.g) / 255.0,
+        f64::from(color.b) / 255.0,
+    ]
+}
+
+/// Returns one solid fill color the way the markup carries it.
 ///
-/// A gradient, a named color or a reference to a definition is not a solid color
-/// and cannot become a polygon fill, so it is refused here and the path stays
-/// rasterized.
-pub fn solid_color(fill: &str, alpha: f64) -> Option<[f64; 4]> {
-    let digits = fill.strip_prefix('#')?;
-    if digits.len() != 6
-        || !digits
-            .chars()
-            .all(|character| character.is_ascii_hexdigit())
-    {
-        return None;
-    }
-    let channel = |index: usize| {
-        u8::from_str_radix(&digits[index..index + 2], 16)
-            .ok()
-            .map(|value| f64::from(value) / 255.0)
+/// The channels are exactly the two hex digits each channel is written as. The
+/// alpha is the `fill-opacity` the markup writes for a fill that is not opaque:
+/// this pass has always read that decimal back, and the polygon it draws is
+/// delivered with the number it read, so the round trip is kept here rather than
+/// recomputed from the color.
+fn solid_color(color: Color) -> [f64; 4] {
+    let [r, g, b] = channels(color);
+    let alpha = match color.a {
+        255 => 1.0,
+        alpha => number(f32::from(alpha) / 255.0)
+            .parse()
+            .expect("a formatted number reads back"),
     };
-    Some([channel(0)?, channel(2)?, channel(4)?, alpha.clamp(0.0, 1.0)])
+    [r, g, b, alpha]
 }
 
 /// Returns the area one closed outline covers, in square plan units.
@@ -1052,94 +931,6 @@ fn self_intersects(points: &[[f64; 2]]) -> bool {
         }
     }
     false
-}
-
-/// One token of a path outline.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Token {
-    /// A command letter.
-    Command(char),
-    /// A number.
-    Number(f64),
-}
-
-/// Splits an outline into its commands and numbers.
-///
-/// Anything that is neither a command letter, a number, a separator nor
-/// whitespace refuses the outline: a path with a token this pass cannot read is
-/// a path it can prove nothing about.
-fn tokens(path: &str) -> Option<Vec<Token>> {
-    let mut tokens = Vec::new();
-    let mut rest = path;
-    loop {
-        let trimmed = rest
-            .trim_start_matches(|character: char| character.is_whitespace() || character == ',');
-        if trimmed.is_empty() {
-            return Some(tokens);
-        }
-        let character = trimmed.chars().next()?;
-        if character.is_ascii_alphabetic() {
-            tokens.push(Token::Command(character));
-            rest = &trimmed[character.len_utf8()..];
-            continue;
-        }
-        let (value, length) = number_at(trimmed)?;
-        tokens.push(Token::Number(value));
-        rest = &trimmed[length..];
-    }
-}
-
-/// Reads one number at the start of `text`, with how many bytes it took.
-fn number_at(text: &str) -> Option<(f64, usize)> {
-    let byte = |index: usize| text.as_bytes().get(index).copied();
-    let mut end = 0;
-    if matches!(byte(0), Some(b'+' | b'-')) {
-        end = 1;
-    }
-    let mut digits = 0;
-    while matches!(byte(end), Some(b'0'..=b'9')) {
-        end += 1;
-        digits += 1;
-    }
-    if matches!(byte(end), Some(b'.')) {
-        end += 1;
-        let fraction_start = end;
-        while matches!(byte(end), Some(b'0'..=b'9')) {
-            end += 1;
-        }
-        if end > fraction_start {
-            digits += 1;
-        }
-    }
-    if digits == 0 {
-        return None;
-    }
-    if matches!(byte(end), Some(b'e' | b'E')) {
-        let mut cursor = end + 1;
-        if matches!(byte(cursor), Some(b'+' | b'-')) {
-            cursor += 1;
-        }
-        let exponent_start = cursor;
-        while matches!(byte(cursor), Some(b'0'..=b'9')) {
-            cursor += 1;
-        }
-        if cursor > exponent_start {
-            end = cursor;
-        }
-    }
-    let value: f64 = text[..end].parse().ok()?;
-    if !value.is_finite() {
-        return None;
-    }
-    Some((value, end))
-}
-
-/// Returns the number one token holds, when it is a number.
-fn number(token: Token) -> Option<f64> {
-    match token {
-        Token::Number(value) => Some(value),
-        Token::Command(_) => None,
-    }
 }
 
 /// Appends the line segments one quadratic flattens into.

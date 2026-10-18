@@ -14,7 +14,9 @@ framewright-reference    →  Ruffle player stack (tooling only, delivered by no
   Ruffle `swf` reader, and owns the resulting model: definitions, timelines,
   placements, filters, ABC payloads. No decoder type escapes it.
 - `shape/` distils decoded shapes into ordered drawing paths.
-- `render/` writes SVG bodies, composes color-transform and filter markup, and
+- `render/` writes SVG bodies — returning the `<defs>` element and one element
+  per drawing path beside the whole body, so a caller holds the typed paths and
+  their markup together — composes color-transform and filter markup, and
   decides which characters are static symbols (including the clip outlines a
   mask needs).
 - `timeline/` resolves display lists, evaluates nested clocks at exact rates,
@@ -32,8 +34,8 @@ framewright-reference    →  Ruffle player stack (tooling only, delivered by no
   and `map` (a scene plan with layers, anchors, bounds and parts).
 - `optimize/` runs the recorded pass chains over the whole corpus, one barrier at
   a time, with the engine measuring candidates.
-- `export/` is the process boundary: job and report schemas, the host project,
-  supervised Godot runs, artifact discovery.
+- `export/` is the process boundary: the batched job and report schemas, the
+  host project, supervised Godot runs, artifact discovery.
 - `delivery/` writes the delivered forms: animation packages, catalogs, map
   scenes, runtime embedding.
 - `build/` owns fingerprints, records, reuse, ownership, staging and

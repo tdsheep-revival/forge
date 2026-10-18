@@ -185,6 +185,7 @@ fn a_document_that_is_not_the_generated_form_is_not_cropped() {
         shared: false,
         key: String::from("fixture"),
         svg: String::from("<svg width=\"4\" height=\"4\"></svg>"),
+        geometry: None,
         bounds: bounds(),
         raster: None,
         raster_scale: 2.0,

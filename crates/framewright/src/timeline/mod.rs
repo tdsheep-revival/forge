@@ -28,20 +28,28 @@
 //!   conversion.
 //! - **Hidden instances.** An instance the source hides is not drawn, while the
 //!   clock of everything it contains keeps running.
+//!
+//! Resolving a document is [`compose`]'s job, and it is the same resolution for
+//! every consumer. Only two things belong to a consumer: the clock its clips
+//! play on and the identity scheme its symbols are keyed and named under, which
+//! [`compose::Policy`] carries. `compile` here is the animation consumer; a
+//! consumer with a different runtime composes with [`Composer`] directly and
+//! reads the same symbols, entries and roads.
 
 pub mod clock;
-pub mod flatten;
+pub mod compose;
+mod flatten;
 pub mod placement;
 pub mod selection;
 
 use std::collections::BTreeMap;
 
+pub use compose::{Bake, BakeSource, Composer, Entry, Policy, RoadStep, StepKind, Symbol};
 pub use flatten::compile;
 
 use crate::core::color::ColorTransform;
 use crate::core::geometry::{FrameRate, Matrix, Rect};
 use crate::core::ids::{CharacterId, FrameIndex};
-use crate::render::symbols::ClipPiece;
 
 /// What to compile out of a document.
 #[derive(Clone, Debug)]
@@ -162,23 +170,4 @@ pub struct PlacedSymbol {
     pub matrix: Matrix,
     /// Color transform, absent when it changes nothing.
     pub color: Option<ColorTransform>,
-}
-
-/// Static artwork a step can draw.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Symbol {
-    /// Stable identity: the character for a single static character, or a
-    /// content-derived identity for a baked mask, filter or blend group.
-    pub key: String,
-    /// The SVG body, translated so the symbol's origin is the origin of the
-    /// space its placements are drawn in.
-    pub body: String,
-    /// Logical bounds the body was translated from.
-    pub bounds: Rect,
-    /// The filled outlines the body draws, in the same translated space.
-    ///
-    /// A mask clips with geometry, independent of paint, so this is what a
-    /// later bake uses as a clip path; it is kept alongside the body instead of
-    /// being recovered from the markup.
-    pub clip: Vec<ClipPiece>,
 }
